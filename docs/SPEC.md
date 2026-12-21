@@ -1,10 +1,10 @@
 # SPEC: Tribunal
 
-Spec version **0.2.0** (Phase 1, second turn of the spiral). The change log is
+Spec version **0.3.0** (Phase 2, third turn of the spiral). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
-lesson 6 asks for, written as prose with one decision per sentence. Appendices A–K are
+lesson 6 asks for, written as prose with one decision per sentence. Appendices A–M are
 the exact formats those sentences refer to. Where the spec says MUST, a test or a gate
 checks it. The spec is the primary work product: when code and spec disagree, the
 spec is fixed first and the code is rebuilt from it.
@@ -168,6 +168,9 @@ Each pitfall is written down once. Its handling is designed in, never left to ch
     a reason in the PR.
 18. **Prompt drift.** Changing a sentence changes behaviour. Every prompt change bumps its
     version, which a path-scoped rule in `.claude/rules/` enforces, and runs record the version.
+19. **The answer is wrapped in a code block** (```` ```markdown ````), copied from the format
+    template in the prompt. It is invalid, because the headings are not at the top level. The
+    prompts say "no code block around your answer", and it goes to a repair, not silent stripping.
 
 ---
 
@@ -184,7 +187,7 @@ Message order for every call (Part 3):
 |---|---|---|---|
 | 1 | `system`: **the case file**, the same for all 7: the charge sheet rendered as Markdown (A.1) | ✓ | ✓ |
 | 2 | `user`: **the four arguments**, the same for all 3 judges, in fixed order (Jon, Daenerys, Tyrion, Grey Worm), each under `### Argument of <Name> (<side>)` | — | ✓ |
-| 3 | `system`: **the role prompt**, the body of `prompts/<kind>/<role>.md`, which starts with the required format | ✓ | ✓ |
+| 3 | `system`: **the role prompt**, the *body* of `prompts/<kind>/<role>.md` (Appendix M), which starts with the required format | ✓ | ✓ |
 | 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "answer in exactly this form" | ✓ | ✓ |
 
 A.1 **Case-file rendering.** This is a deterministic rendering of `specs/charge_sheet.yaml`,
@@ -468,3 +471,37 @@ Lesson 6: keep the questions alongside the answers.
 | 0.2.0 | Message order: shared prefix first, format at the start and the end | Lesson 5 (prompt caching) and lesson 7 ("lost in the middle") |
 | 0.2.0 | Tests from the spec before code; ruff, mypy, Stop hook, branch protection, human-only merge | Lesson 8 |
 | 0.2.0 | Removed the list of planned modules | Lesson 6: architectural guidance leaves file and function choices to the builder |
+| 0.3.0 | Pitfall 19: answer wrapped in a code block | Seen as a risk while writing the prompts, whose format templates are shown in code blocks |
+| 0.3.0 | Prompt file format (Appendix M): front matter, body, changelog; only the body is sent; the profile is verbatim in the body | Phase 2 found that "the body of the prompt file" was undefined: a changelog sent to the model would be noise and would change behaviour with every log entry |
+
+## M. Prompt file format
+
+Each of the 7 prompt files has three parts:
+
+```markdown
+---
+id: judge_a                        # the role (Appendix A)
+kind: judge                        # advocate | judge
+name: Judge A — Duty and Right
+side: null                         # advocates: defense | prosecution
+version: 1.0.0                     # semver; every change bumps it (.claude/rules/prompts.md)
+source: docs/case_pack.md, Asset 06
+---
+<body: the only part sent to the model>
+
+## Changelog
+- 1.0.0 (2026-12-21): first version, built from Asset 06.
+```
+
+- The **body** is everything between the front matter and the line `## Changelog`. The
+  changelog and the front matter are never sent to a model.
+- The body MUST contain the role's profile from the pack **verbatim**, so that a test can prove
+  each prompt was built from its profile and that the profile did not drift. Our own working
+  instructions surround the profile: what to do with each field, the evidence rules and the format.
+- The body states the required format at its start and again, as a checklist, at its end
+  (Part 3, "lost in the middle").
+- Judge bodies MUST state that the judge applies principles from the three books and does not
+  claim to be the thinker or to know what the thinker would decide.
+- Judge bodies tell the judge to give only its own ruling, never to mention, predict or combine
+  other judges' rulings. This keeps G5 from meeting a "combined verdict" inside a ruling.
+- Runs record each file's `version` and the SHA-256 of the whole file (gate G7).
