@@ -18,7 +18,11 @@ htmlcov/
 
 # Editors and OS
 .vscode/
+.claude/settings.local.json
 .idea/
 .DS_Store
 Thumbs.db
 ~$*.docx
+
+# Local database (website)
+data/
