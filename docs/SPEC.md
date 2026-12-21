@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.5.1** (Phase 3a, fifth turn of the spiral: the test writer's questions
-answered). The change log is
+Spec version **0.6.0** (Phase 3b, sixth turn of the spiral: the last open details settled
+before the code). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -487,7 +487,7 @@ H.1 **User flow.**
 
 H.2 **Information hierarchy on the case page.**
 1. The question.
-2. **The three verdicts together, side by side, in A, B, C order**, each with its judge's name and main principle.
+2. **The three verdicts together, side by side, in A, B, C order**, each with its judge's name and main principle. This is the Bench of C.1: its cells carry `data-bench` and `data-agent` (Appendix J).
 3. Each judge's reasons, strongest objection and doubt.
 4. The four arguments heard, with the defense and the prosecution facing each other.
 5. The ledger: tokens and cost per agent and in total, with models and prompt versions.
@@ -504,7 +504,8 @@ H.4 **Feedback states.** Every state has its own wording:
 - **complete;**
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
-- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500;
+- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500.
+  No test can cause it through Appendix N, so the human checks it in review;
 - **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
 
 A failure must look like a failure, never like a verdict.
@@ -517,7 +518,8 @@ H.4.1 **Details.**
   the official sheet after trimming surrounding whitespace.
 - **Deliberating:** the progress counts come from the `calls` table (rows with `valid = 1`, per
   kind). The page refreshes with `<meta http-equiv="refresh" content="5">`.
-- **Interrupted runs:** when the website starts, any run still `running` in the database (left
+- **Interrupted runs:** when the website starts (the app's startup, before it serves the first
+  request), any run still `running` in the database (left
   by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
   server stopped during the run" (pitfall 14).
 - **A run stopped at pre-flight** has its `runs` row with status `aborted`, its stop reason, and
@@ -542,13 +544,19 @@ SQLite is free, needs no server and is built into Python.
 
 The run folder stays the evidence. The database must agree with it (gate G6).
 
-- `run_case` with a `db_path` writes the run's `charge_sheets` row and `runs` row (or updates
-  a `runs` row that already has its `run_id`), and one `calls` row per attempt.
+- `run_case` with a `db_path` writes the run's `charge_sheets` row and `runs` row, and one
+  `calls` row per request. If a `runs` row with its `run_id` already exists (the website made
+  it), `run_case` updates that row and keeps its charge sheet, so one submission makes exactly
+  one `charge_sheets` row.
+- A request that got no answer (an HTTP error or a timeout) is not an attempt (Appendix C). It
+  has a `calls` row with the attempt it belongs to, `valid = 0`, a null `generation_id` and null
+  tokens and cost, and it does not appear in `budget.json`. G6 compares `budget.json` with the
+  `calls` rows that have a `generation_id`.
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - `calls.error` is null for a valid answer, the violations joined by "; " for an invalid one,
-  and "HTTP <status>: <message>" for a failed request. `calls.verdict` is null unless the
-  judge's answer was valid.
+  "HTTP <status>: <message>" for a failed request, and "timeout: <message>" for a timeout.
+  `calls.verdict` is null unless the judge's answer was valid.
 
 ## I. Visual direction (intent, not pixels)
 
@@ -575,6 +583,8 @@ by the human against this paragraph.
 
 Details of J:
 - G1, G2, G3 and G8 read each role's final output, `raw/<role>.md`.
+- G6 compares `budget.json` with the database's `calls` rows that have a `generation_id`
+  (H.6); requests that got no answer have none.
 - G4 compares paragraphs: blocks of text separated by blank lines, with whitespace collapsed,
   that have at least 20 words (B.4). A judge's saved requests must contain no such paragraph
   of another judge's output; an advocate's must contain none of another advocate's output.
@@ -627,6 +637,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.5.0 | Answers to the 29 questions of the independent test writer: exact line forms of the case file and messages (A.1); validity details (B.5); protocol details (C.1); `quota_checked`; `cached_tokens` null; cost cap reached mid-run, 60 s wait limit, 21 requests including retries, the repair message (E); pacing (F); form errors, 404, 500, interrupted runs, pre-flight stops, refresh (H.4.1); database values (H.6); G4 paragraphs, G5 marks, G9 scope (J); `clock` and `run_id`, request headers and body (N) | Part 4: tests before code exposed what the spec left open. Each answer picks the option that keeps failures visible and the quota safe (Part 1) |
 | 0.5.0 | `charge_sheet.yaml`: `allowed_sources` now quotes the pack's words exactly | The test writer found they were paraphrases, so G9 as written would fail on the real file. The Phase 1 fidelity check had not covered them |
 | 0.5.1 | Appendix A's table and A.1 now give the same words, "Answer in exactly this form"; the OpenRouter account owner added to K | The test writer's second report found the two spellings differ |
+| 0.6.0 | The 7 details left open in Phase 3a: a request without an answer has a `calls` row but no budget entry, and G6 compares only rows with a `generation_id`; one `charge_sheets` row per website submission; an empty key variable falls back to `.env`; `calls.error` for a timeout; "the website starts" is the app's startup; the case page's verdicts are the Bench with `data-bench`; the 500 page is left to human review | Settled before the code, so the code follows the spec and not the other way round |
 
 ## M. Prompt file format
 
@@ -671,7 +682,8 @@ N.1 **Command line** (`tribunal.cli:app`, a Typer app, installed as the `tribuna
   directory. It prints the run folder and exits 0 (complete), 1 (incomplete), 2 (aborted) or
   3 (setup error), as in Appendix E. Without a key it exits 3 before any request.
 - All three commands treat the current directory as the repo root (`specs/`, `prompts/`), and
-  read the key from `OPENROUTER_API_KEY` or else from `./.env`. An empty key counts as missing.
+  read the key from `OPENROUTER_API_KEY` or else from `./.env`. An empty key counts as missing:
+  an empty `OPENROUTER_API_KEY` is treated as unset, so `./.env` is then read.
 - `tribunal check RUN_DIR [--db PATH]`. It prints one line per gate, in order G1 to G9:
   `G1 PASS` or `G1 FAIL: <reason>`. It exits 0 when all pass and 1 otherwise.
 - `tribunal serve [--port 8000]` binds to 127.0.0.1 only.
