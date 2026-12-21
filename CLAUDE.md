@@ -49,7 +49,9 @@ docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/                   (Phase 3) tribunal.yaml: model per role, params, cost cap
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
-src/  tests/              (Phase 3) core, CLI, website; tests with a fake LLM
+pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
+src/tribunal/             the code; public names = SPEC App. N (placeholders until Phase 3b/3c)
+tests/                    from the SPEC, fake LLM (tests/fakes.py); TRACEABILITY.md maps spec → tests
 runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen runs committed)
 data/tribunal.db          (Phase 3) local SQLite, git-ignored
 ```
@@ -71,6 +73,8 @@ Run tests, ruff and mypy after every change; the Stop hook runs them too.
   in docs/WORKLOG.md, then change the code. Never let code silently diverge.
 - Tests come from the spec, before the code. Never copy expected values from the code's
   output; never weaken a failing test without stating why in the PR.
+- A test module for code not yet built carries `xfail(strict=True, raises=NotImplementedError)`
+  (SPEC N.7). Remove the mark when that code is built; never add it to hide a failure.
 - Ask instead of guessing on anything the pack or the human has not decided, and add the
   question and its answer to SPEC Appendix K.
 - After 2 failed attempts at the same fix, stop and report; do not loop.
