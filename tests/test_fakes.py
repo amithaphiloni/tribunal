@@ -7,6 +7,8 @@ If these tools were wrong, the tests that use them would judge the code wrongly.
 from __future__ import annotations
 
 import asyncio
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,9 @@ import httpx
 import pytest
 from fakes import (
     BASE_URL,
+    START,
+    START_RUN_ID,
+    FakeClock,
     FakeOpenRouter,
     FakeSleep,
     body_error,
@@ -26,6 +31,7 @@ from fakes import (
     timeout,
     usage_for,
 )
+from fakes import answer as reply_answer
 from support import (
     ARGUMENT_ORDER,
     CLOSING_NOTE,
@@ -44,6 +50,7 @@ from support import (
     prompt_body,
     read_text,
     replace_in_outputs,
+    replace_in_raw_answer,
     strip_marked,
     write_text,
 )
@@ -249,6 +256,56 @@ def test_the_fake_sleep_stops_an_endless_wait_loop() -> None:
         asyncio.run(loop())
 
 
+def test_the_fake_sleep_moves_its_fake_clock() -> None:
+    # N.2: "A fake sleep may move a fake clock forward."
+    clock = FakeClock()
+    assert clock() == START
+    assert datetime.fromtimestamp(START, tz=UTC).strftime("%Y-%m-%dT%H-%M-%SZ") == START_RUN_ID
+    sleep = FakeSleep(clock)
+    asyncio.run(sleep(12.5))
+    assert clock() == START + 12.5
+    assert sleep.clock is clock
+    assert FakeSleep().clock() == START
+
+
+def test_the_fake_records_when_each_request_arrived() -> None:
+    fake = FakeOpenRouter()
+    assert chat(fake, "jon").status_code == 200
+    assert fake.nth_chat("jon", 1).at is None
+    fake.clock = FakeClock()
+    fake.clock.advance(3)
+    chat(fake, "jon")
+    assert fake.nth_chat("jon", 2).at == START + 3
+
+
+def test_the_role_is_read_from_the_last_system_message() -> None:
+    # N.6: the role prompt is the last system message; an earlier one does not count.
+    fake = FakeOpenRouter()
+    msgs = messages_for("judge_a")
+    msgs[0] = {"role": "system", "content": prompt_body("jon")}
+    asyncio.run(call(fake, "POST", "/chat/completions", {"model": MODEL, "messages": msgs}))
+    assert fake.chat_requests()[0].role == "judge_a"
+
+
+def test_the_key_status_can_answer_an_error() -> None:
+    fake = FakeOpenRouter()
+    fake.key_error_status = 401
+    r = asyncio.run(call(fake, "GET", "/key"))
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == 401
+
+
+def test_a_reply_can_leave_out_cached_tokens() -> None:
+    fake = FakeOpenRouter()
+    fake.script("tyrion", reply_answer(GOOD["tyrion"], cached=False))
+    usage = chat(fake, "tyrion").json()["usage"]
+    assert "prompt_tokens_details" not in usage
+    assert "cached_tokens" not in json.dumps(usage)
+    assert usage["completion_tokens_details"]["reasoning_tokens"] == (
+        usage_for("tyrion")["reasoning_tokens"]
+    )
+
+
 # --------------------------------------------------------------------- protocol readers
 
 
@@ -328,6 +385,27 @@ def test_the_page_reader_follows_n5() -> None:
     assert sorted(set(o.agent_roles)) == ["jon", "judge_a", "judge_c"]
     assert forbidden_found(o.outside_text()) == []
     assert "Judge A" in o.outside_text()
+    assert o.bench_cells == []
+
+
+def test_the_page_reader_finds_bench_cells() -> None:
+    page = (
+        "<table><tr><td data-bench='A' data-agent='judge_a'>NOT JUSTIFIED</td>"
+        "<td data-bench=\"B\" data-agent=\"judge_b\">JUSTIFIED</td>"
+        "<td data-bench='C' data-ruling='C' data-agent='judge_c'>JUSTIFIED</td></tr></table>"
+    )
+    o = outline(page)
+    assert o.bench_cells == [("A", "judge_a", None), ("B", "judge_b", None),
+                             ("C", "judge_c", "C")]
+    assert o.ruling_order == ["C"]
+
+
+def test_replace_in_raw_answer_changes_only_that_file(tmp_path: Path) -> None:
+    write_text(tmp_path / "raw" / "judge_a.md", "## Verdict\nNOT JUSTIFIED\n")
+    write_text(tmp_path / "protocol.md", "NOT JUSTIFIED")
+    replace_in_raw_answer(tmp_path, "judge_a", "NOT JUSTIFIED", "Not justified.")
+    assert read_text(tmp_path / "raw" / "judge_a.md") == "## Verdict\nNot justified.\n"
+    assert read_text(tmp_path / "protocol.md") == "NOT JUSTIFIED"
 
 
 def test_replace_in_outputs_leaves_saved_requests_alone(tmp_path: Path) -> None:

@@ -13,12 +13,14 @@ import ast
 import io
 import re
 import tokenize
+from typing import Any
 
 import pytest
 from support import (
     ADVOCATE_HEADINGS,
     ADVOCATES,
     ANSWERS_DIR,
+    ARGUMENT_TITLES,
     CITATION_RE,
     GOOD,
     JUDGE_HEADINGS,
@@ -31,6 +33,7 @@ from support import (
     SIDE,
     VERDICTS,
     answer,
+    argument_heading,
     b4_word_count,
     citation_is_valid,
     forbidden_found,
@@ -95,6 +98,12 @@ def test_prompt_titles_are_distinct_and_start_with_a_hash() -> None:
     assert all(t.startswith("# ") for t in titles)
     for judge in JUDGES:
         assert prompt_title(judge) == "# " + RULING_HEADING[judge].removeprefix("### ")
+
+
+def test_the_argument_titles_of_a1_match_the_advocates_front_matter() -> None:
+    # A.1: the titles use the `name` of the front matter; the SPEC spells all four out.
+    for adv in ADVOCATES:
+        assert argument_heading(adv) == ARGUMENT_TITLES[adv]
 
 
 def _asset_text(asset: str) -> str:
@@ -189,20 +198,36 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[*>|]", "", text)).strip()
 
 
-def _charge_sheet_texts() -> list[tuple[str, str]]:
-    """The pack texts in charge_sheet.yaml. IDs (F1, Q1, E1...) are ours and the
-    `allowed_sources` lines are paraphrases (see TRACEABILITY.md, spec gap), so both
-    are left out here."""
-    cs = load_charge_sheet()
-    out = [(f"case.{k}", str(v)) for k, v in cs["case"].items()]
-    out += [(f"allowed_verdicts[{i}]", v) for i, v in enumerate(cs["allowed_verdicts"])]
-    out += [(f"fact {f['id']}", f["text"]) for f in cs["agreed_facts"]]
-    for q in cs["open_questions"]:
-        out += [(f"question {q['id']} name", q["name"]), (f"question {q['id']}", q["text"])]
-    out.append(("note_to_judges", cs["note_to_judges"]))
-    out += [(f"rule {r['id']}", r["text"]) for r in cs["evidence"]["rules"]]
-    out.append(("not_allowed", cs["evidence"]["not_allowed"]))
+def _strings(node: Any, where: str) -> list[tuple[str, str]]:
+    """J (G9 scope): every string value, except the values of `id` keys and
+    schema_version (comments are not values, so YAML loading drops them)."""
+    out: list[tuple[str, str]] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ("id", "schema_version"):
+                continue
+            out += _strings(value, f"{where}.{key}" if where else str(key))
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            out += _strings(value, f"{where}[{i}]")
+    elif isinstance(node, str):
+        out.append((where, node))
     return out
+
+
+def _charge_sheet_texts() -> list[tuple[str, str]]:
+    return _strings(load_charge_sheet(), "")
+
+
+def test_the_g9_scope_covers_allowed_sources_and_skips_ids() -> None:
+    # SPEC 0.5.0: allowed_sources is in scope; F1, Q1, E1 and the case id are not.
+    wheres = dict(_charge_sheet_texts())
+    assert wheres["evidence.allowed_sources[0]"] == "the agreed facts in the charge sheet"
+    assert wheres["evidence.allowed_sources[1]"] == "what happens in the HBO TV series"
+    texts = set(wheres.values())
+    assert "TRB-JS-001" not in texts
+    assert "F1" not in texts
+    assert "Urgency" in texts
 
 
 @pytest.mark.parametrize(("where", "text"), _charge_sheet_texts())

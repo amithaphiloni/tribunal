@@ -5,8 +5,8 @@ machine. It answers the four endpoints the client may call under
 https://openrouter.ai/api/v1: GET /models, GET /key, POST /chat/completions and
 GET /generation?id=...
 
-* It tells which role is calling from the role prompt (Appendix A, message 3): the
-  first line of the prompt body, its '# ' title, read from the prompt files.
+* It tells which role is calling from the role prompt, the last `system` message
+  (Appendix A, message 3; N.6): the first line of the prompt body, its '# ' title.
 * Each role has a queue of scripted replies; when the queue is empty the role gets
   its good answer from tests/fixtures/answers/.
 * A test sets model prices and the key status (free_model_daily_requests.remaining).
@@ -14,6 +14,10 @@ GET /generation?id=...
   can count chat calls and check isolation and message order.
 * It is safe to call concurrently (the advocates run in parallel), and it measures how
   many chat calls were in flight at once.
+* With a fake clock attached, it records when each request arrived (pacing, Appendix F).
+
+FakeClock and FakeSleep stand in for `clock` and `sleep` of N.2: the fake sleep returns
+at once, records the delay and moves the fake clock forward by it.
 """
 
 from __future__ import annotations
@@ -51,11 +55,13 @@ class Reply:
     generation_cost: Any = 0
     message_fields: dict[str, Any] | None = None  # for kind == "content"
     then_key: Any = _UNSET  # key status to set once this reply has been served
+    cached: bool = True  # False: the usage reports no cached_tokens at all
 
 
-def answer(text: str, *, cost: Any = 0) -> Reply:
-    """A 200 response whose message content is `text`, with usage.cost = `cost`."""
-    return Reply("answer", text=text, cost=cost)
+def answer(text: str, *, cost: Any = 0, cached: bool = True) -> Reply:
+    """A 200 response whose message content is `text`, with usage.cost = `cost`.
+    With cached=False, OpenRouter does not report cached_tokens (Appendix D)."""
+    return Reply("answer", text=text, cost=cost, cached=cached)
 
 
 def http_error(
@@ -115,6 +121,7 @@ class Recorded:
     headers: dict[str, str]
     role: str | None = None
     status: int | None = None  # status of the fake's answer (None for a timeout)
+    at: float | None = None  # the fake clock's time when the request arrived
 
     @property
     def messages(self) -> list[dict[str, Any]]:
@@ -176,6 +183,8 @@ class FakeOpenRouter:
         )
         # int: remaining free requests; None: the field is absent; "error": unreadable
         self.key_status: int | str | None = key_remaining
+        self.key_error_status: int | None = None  # e.g. 401: GET /key answers this error
+        self.clock: FakeClock | None = None  # when set, each request records its time
         self.generation_fails = False
         self.yield_steps = 0  # > 0: each chat call yields to the event loop this often
         self.requests: list[Recorded] = []
@@ -279,20 +288,19 @@ class FakeOpenRouter:
                 json=body,
                 headers={k.lower(): v for k, v in request.headers.items()},
                 role=role,
+                at=self.clock() if self.clock is not None else None,
             )
             self.requests.append(rec)
         return rec
 
     def _identify(self, messages: Any) -> str | None:
-        """N.6: the role prompt's first line is its '# ' title."""
+        """N.6: the role prompt is the last `system` message; its first line is its title."""
         if not isinstance(messages, list):
             return None
-        for m in messages:
-            if isinstance(m, dict) and m.get("role") == "system":
-                role = self.titles.get(_first_line(content_text(m)))
-                if role is not None:
-                    return role
-        return None
+        systems = [m for m in messages if isinstance(m, dict) and m.get("role") == "system"]
+        if not systems:
+            return None
+        return self.titles.get(_first_line(content_text(systems[-1])))
 
     def _chat(self, rec: Recorded, request: httpx.Request) -> httpx.Response:
         role = rec.role
@@ -328,6 +336,8 @@ class FakeOpenRouter:
         }
         if reply.kind == "no_cost":
             del usage["cost"]
+        if not reply.cached:
+            del usage["prompt_tokens_details"]
         if reply.kind == "content":
             message = dict(reply.message_fields or {})
         else:
@@ -341,7 +351,7 @@ class FakeOpenRouter:
                 "tokens_prompt": u["prompt_tokens"],
                 "tokens_completion": u["completion_tokens"],
                 "native_tokens_reasoning": u["reasoning_tokens"],
-                "native_tokens_cached": u["cached_tokens"],
+                "native_tokens_cached": u["cached_tokens"] if reply.cached else None,
             }
         body = {
             "id": gen_id,
@@ -367,6 +377,8 @@ class FakeOpenRouter:
         return httpx.Response(200, json={"data": data})
 
     def _key(self) -> httpx.Response:
+        if self.key_error_status is not None:
+            return _error(self.key_error_status, "fake OpenRouter: key status refused")
         status = self.key_status
         if status == "error":
             return _error(500, "fake OpenRouter: key status unavailable")
@@ -393,17 +405,40 @@ def _error(status: int, message: str, headers: dict[str, str] | None = None) -> 
     )
 
 
-# --------------------------------------------------------------------- the fake sleep
+# --------------------------------------------------------------------- clock and sleep
+
+
+START = 1797861802.0  # 2026-12-21T14:03:22Z, the run_id of the SPEC's examples (C.2)
+START_RUN_ID = "2026-12-21T14-03-22Z"
+
+
+class FakeClock:
+    """`clock` of N.2: seconds since the epoch. It only moves when the fake sleep (or a
+    test) moves it, so times and run IDs are exact."""
+
+    def __init__(self, start: float = START) -> None:
+        self.now = float(start)
+        self._lock = threading.Lock()
+
+    def __call__(self) -> float:
+        with self._lock:
+            return self.now
+
+    def advance(self, seconds: float) -> None:
+        with self._lock:
+            self.now += float(seconds)
 
 
 class FakeSleep:
-    """An async sleep that returns at once and records every delay (N.2).
+    """`sleep` of N.2: returns at once, records every delay and moves its fake clock
+    forward by the delay ("a fake sleep may move a fake clock forward").
 
     It still yields to the event loop once, like asyncio.sleep(0). If it is called an
     absurd number of times, a wait loop is not advancing; it fails instead of hanging.
     """
 
-    def __init__(self, limit: int = 2000) -> None:
+    def __init__(self, clock: FakeClock | None = None, limit: int = 2000) -> None:
+        self.clock = clock if clock is not None else FakeClock()
         self.delays: list[float] = []
         self._limit = limit
         self._lock = threading.Lock()
@@ -413,10 +448,9 @@ class FakeSleep:
             self.delays.append(float(seconds))
             count = len(self.delays)
         if count > self._limit:
-            raise AssertionError(
-                f"sleep was called {count} times: a wait loop never ends "
-                "(note: the fake sleep does not move the clock)"
-            )
+            raise AssertionError(f"sleep was called {count} times: a wait loop never ends")
+        if seconds > 0:
+            self.clock.advance(seconds)
         await _REAL_SLEEP(0)
 
 

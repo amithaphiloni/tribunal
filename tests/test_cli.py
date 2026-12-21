@@ -29,6 +29,7 @@ from support import (
     db_execute,
     folder_is_empty,
     load_charge_sheet,
+    read_text,
     replace_in_outputs,
     run_with_fake,
     write_config,
@@ -155,6 +156,41 @@ def test_run_without_a_key_exits_3_before_any_request(cli_env: CliEnv) -> None:
     assert folder_is_empty(cli_env.work / "runs")
 
 
+def test_run_with_an_empty_key_exits_3_before_any_request(cli_env: CliEnv) -> None:
+    # N.1: an empty key counts as missing (no .env here).
+    result = invoke(["run"], env={"OPENROUTER_API_KEY": ""})
+    assert result.exit_code == 3
+    assert cli_env.fake.requests == []
+    assert folder_is_empty(cli_env.work / "runs")
+
+
+def test_run_with_an_empty_key_in_the_env_file_exits_3(cli_env: CliEnv) -> None:
+    # N.1: the key from ./.env, and an empty key counts as missing.
+    write_text(cli_env.work / ".env", "OPENROUTER_API_KEY=\n")
+    result = invoke(["run"], env={"OPENROUTER_API_KEY": None})
+    assert result.exit_code == 3
+    assert cli_env.fake.requests == []
+    assert folder_is_empty(cli_env.work / "runs")
+
+
+def test_check_uses_the_current_directory_as_the_repo_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # N.1: all three commands treat the current directory as the repo root. A copy of
+    # the repo whose prompt has changed since the run makes G7 fail there.
+    run_dir = make_run(tmp_path)
+    other = copy_repo(tmp_path / "other")
+    prompt = other / "prompts" / "judges" / "judge_c.md"
+    write_text(prompt, read_text(prompt).replace("version: 1.0.0", "version: 1.0.1", 1))
+    monkeypatch.chdir(other)
+    result = invoke(["check", str(run_dir)])
+    assert result.exit_code == 1
+    lines = gate_lines(result.output)
+    assert lines[6].startswith("G7 FAIL: ")
+    monkeypatch.chdir(REPO_ROOT)
+    assert invoke(["check", str(run_dir)]).exit_code == 0
+
+
 def test_run_completes_exits_0_and_prints_the_run_folder(
     cli_env: CliEnv, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -178,7 +214,7 @@ def test_run_reads_the_key_from_the_local_env_file(
     assert result.exit_code == 0, result.output
     chats = cli_env.fake.chat_requests()
     assert len(chats) == 7
-    assert all(any(KEY in v for v in r.headers.values()) for r in chats)
+    assert all(r.headers.get("authorization") == f"Bearer {KEY}" for r in chats)
     assert KEY not in result.output
 
 

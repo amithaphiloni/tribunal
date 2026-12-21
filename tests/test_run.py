@@ -7,13 +7,15 @@ Expected values come from the SPEC, never from the code.
 from __future__ import annotations
 
 import json
-import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fakes import (
+    START,
+    START_RUN_ID,
+    FakeClock,
     FakeOpenRouter,
     FakeSleep,
     body_error,
@@ -32,6 +34,8 @@ from support import (
     ADVOCATE_HEADINGS,
     ADVOCATES,
     ARGUMENT_ORDER,
+    ARGUMENT_TITLES,
+    CAP_STOP,
     CLOSING_NOTE,
     COST_STOP,
     GOOD,
@@ -40,21 +44,26 @@ from support import (
     JUDGES,
     KEY,
     KIND,
+    LIMIT_STOP,
+    MARK_RE,
     MODEL,
     NO_VALID_RULING,
     OTHER_MODEL,
     PAID_MODEL,
     QUOTA_STOP,
+    REPAIR_END,
+    REPAIR_START,
     ROLES,
     RULING_HEADING,
     RUN_ID_RE,
     SHA256_RE,
+    TASK_WORDS,
     TIMESTAMP_RE,
     TINY_PRICE,
     all_file_bytes,
     answer,
-    argument_heading,
     bench_rows,
+    db_execute,
     db_query,
     dec,
     distinctive_lines,
@@ -147,6 +156,28 @@ def assert_in_order(text: str, needles: list[str]) -> None:
         last = pos
 
 
+def validate_answer(kind: str, text: str) -> list[str]:
+    from tribunal.validate import validate_answer as validate
+
+    return validate(kind, text)
+
+
+def assert_repair_message(text: str, violations: list[str]) -> None:
+    """Appendix E: starts "Your answer is invalid:", one violation per line, ends with
+    "Write the full answer again, in exactly the required form." """
+    body = text.strip()
+    assert body.startswith(REPAIR_START), body[:80]
+    assert body.endswith(REPAIR_END), body[-80:]
+    assert violations, "the answer repaired must have violations"
+    lines = body.splitlines()
+    where = []
+    for v in violations:
+        found = [i for i, line in enumerate(lines) if v in line]
+        assert found, f"violation not listed: {v!r}"
+        where.append(found[0])
+    assert len(set(where)) == len(violations), "one violation per line"
+
+
 def assert_stopped_before_any_chat(result: Any, fake: FakeOpenRouter, tmp_path: Path) -> None:
     assert result.status == "aborted"
     assert result.exit_code == 2
@@ -200,11 +231,24 @@ def test_chat_requests_use_the_configured_model_and_parameters(tmp_path: Path) -
 
 
 def test_the_key_authenticates_every_openrouter_request(tmp_path: Path) -> None:
+    # N.2: "Authorization: Bearer <key>".
     fake = FakeOpenRouter()
     run_with_fake(tmp_path, fake)
-    assert fake.requests
+    assert fake.chat_count() == 7
     for rec in fake.chat_requests():
-        assert any(KEY in v for v in rec.headers.values())
+        assert rec.headers.get("authorization") == f"Bearer {KEY}"
+
+
+def test_a_chat_request_body_holds_model_messages_temperature_and_max_tokens(
+    tmp_path: Path,
+) -> None:
+    # N.2: the JSON body holds these four fields from the configuration.
+    fake = FakeOpenRouter()
+    run_with_fake(tmp_path, fake)
+    for rec in fake.chat_requests():
+        assert isinstance(rec.json, dict)
+        assert {"model", "messages", "temperature", "max_tokens"} <= set(rec.json)
+        assert isinstance(rec.json["messages"], list)
 
 
 def test_advocate_messages_follow_appendix_a(tmp_path: Path) -> None:
@@ -215,11 +259,12 @@ def test_advocate_messages_follow_appendix_a(tmp_path: Path) -> None:
     for role in ADVOCATES:
         msgs = fake.nth_chat(role, 1).messages
         assert [m["role"] for m in msgs] == ["system", "system", "user"], role
-        assert content_text(msgs[0]).strip() == case_file.strip()
+        # A.1: "Message 1 is exactly this rendering."
+        assert content_text(msgs[0]) == case_file
         assert content_text(msgs[1]).strip() == prompt_body(role).strip()
         task = content_text(msgs[2])
         assert_in_order(task, [f"## {h}" for h in ADVOCATE_HEADINGS])
-        assert "answer in exactly this form" in task.lower()
+        assert TASK_WORDS in task
 
 
 def test_judge_messages_follow_appendix_a(tmp_path: Path) -> None:
@@ -230,26 +275,28 @@ def test_judge_messages_follow_appendix_a(tmp_path: Path) -> None:
     for role in JUDGES:
         msgs = fake.nth_chat(role, 1).messages
         assert [m["role"] for m in msgs] == ["system", "user", "system", "user"], role
-        assert content_text(msgs[0]).strip() == case_file.strip()
+        assert content_text(msgs[0]) == case_file
         args = content_text(msgs[1])
         arguments_seen.add(args)
-        # The four arguments in fixed order, each under its heading (A row 2).
+        # The four arguments in fixed order, each under its title (A row 2 and A.1).
         needles = []
         for adv in ARGUMENT_ORDER:
-            needles += [argument_heading(adv), position_line(adv)]
+            needles += [ARGUMENT_TITLES[adv], position_line(adv)]
         assert_in_order(args, needles)
         for adv in ADVOCATES:
-            assert args.count(argument_heading(adv)) == 1
+            assert args.count(ARGUMENT_TITLES[adv]) == 1
+            assert ARGUMENT_TITLES[adv] in args.splitlines(), "the title is a line of its own"
             for line in distinctive_lines(adv):
                 assert line in args
         assert content_text(msgs[2]).strip() == prompt_body(role).strip()
         task = content_text(msgs[3])
         assert_in_order(task, [f"## {h}" for h in JUDGE_HEADINGS])
-        assert "answer in exactly this form" in task.lower()
+        assert TASK_WORDS in task
     assert len(arguments_seen) == 1, "message 2 is the same for all three judges"
 
 
 def test_the_case_file_is_shared_and_its_hash_recorded(tmp_path: Path) -> None:
+    # A.1 and H.6: one hash in run.json and in the charge_sheets row.
     fake = FakeOpenRouter()
     result = run_with_fake(tmp_path, fake)
     firsts = {content_text(r.messages[0]) for r in fake.chat_requests()}
@@ -257,6 +304,8 @@ def test_the_case_file_is_shared_and_its_hash_recorded(tmp_path: Path) -> None:
     case_file = render_case_file(load_charge_sheet())
     expected = sha256_bytes(case_file.encode("utf-8"))
     assert run_json(run_dir_of(result))["case_file_sha256"] == expected
+    sheets = db_query(tmp_path / "tribunal.db", "SELECT sha256 FROM charge_sheets")
+    assert [s["sha256"] for s in sheets] == [expected]
 
 
 def test_only_the_prompt_body_is_sent(tmp_path: Path) -> None:
@@ -333,7 +382,7 @@ def test_a_repair_resends_the_same_messages_plus_the_answer_and_the_violations(
     assert second[-2]["role"] == "assistant"
     assert content_text(second[-2]).strip() == bad.strip()
     assert second[-1]["role"] == "user"
-    assert content_text(second[-1]).strip()
+    assert_repair_message(content_text(second[-1]), validate_answer("advocate", bad))
 
     run_dir = run_dir_of(result)
     for n in (1, 2):
@@ -373,10 +422,15 @@ def test_a_judge_gets_at_most_three_attempts_then_no_valid_ruling(tmp_path: Path
     first = fake.nth_chat("judge_b", 1).messages
     for n, previous in ((2, bads[0]), (3, bads[1])):
         msgs = fake.nth_chat("judge_b", n).messages
+        # E: only the last invalid answer is sent, never all of them.
+        assert len(msgs) == len(first) + 2
         assert msgs[: len(first)] == first
         assert msgs[-2]["role"] == "assistant"
         assert content_text(msgs[-2]).strip() == previous.strip()
         assert msgs[-1]["role"] == "user"
+        assert_repair_message(content_text(msgs[-1]), validate_answer("judge", previous))
+    third = all_text(fake.nth_chat("judge_b", 3))
+    assert bads[0].strip() not in third
 
     run_dir = run_dir_of(result)
     assert not raw(run_dir, "judge_b.md").exists()
@@ -454,6 +508,54 @@ def test_the_hard_limit_is_21_requests(tmp_path: Path) -> None:
     assert fake.chat_count() == 21
     assert result.status == "incomplete"
     assert result.exit_code == 1
+
+
+def test_http_retries_count_toward_the_21_requests(tmp_path: Path) -> None:
+    # Appendix E: at most 21 chat requests, HTTP retries included; the 22nd is not sent.
+    # Here 12 advocate requests + judge_a (one 500, then 3 bad answers) + 6 for the
+    # other judges would make 22.
+    fake = FakeOpenRouter()
+    for adv in ADVOCATES:
+        fake.script(adv, prose(adv, 1), prose(adv, 2))  # the third answer is good
+    fake.script("judge_a", http_error(500), prose("judge_a", 1), prose("judge_a", 2),
+                prose("judge_a", 3), GOOD["judge_a"])
+    for judge in ("judge_b", "judge_c"):
+        fake.script(judge, prose(judge, 1), prose(judge, 2), prose(judge, 3), GOOD[judge])
+    result = run_with_fake(tmp_path, fake)
+    assert fake.chat_count() == 21
+    assert result.status == "aborted"
+    assert result.exit_code == 2
+    assert result.stop_reason == LIMIT_STOP
+    rj = run_json(run_dir_of(result))
+    assert rj["status"] == "aborted"
+    assert rj["stop_reason"] == LIMIT_STOP
+
+
+def test_chat_requests_are_paced_at_most_15_a_minute(tmp_path: Path) -> None:
+    # Appendix F: before a chat request, if 15 started in the last 60 seconds, the client
+    # waits (through `sleep`) until the oldest is 60 seconds old; time comes from `clock`.
+    fake = FakeOpenRouter()
+    for adv in ADVOCATES:
+        fake.script(adv, prose(adv, 1), prose(adv, 2))
+    for judge in JUDGES:
+        fake.script(judge, prose(judge, 1), prose(judge, 2), prose(judge, 3))
+    sleep = FakeSleep()
+    result = run_with_fake(tmp_path, fake, sleep)
+    assert result.status == "incomplete"
+    times = sorted(r.at for r in fake.chat_requests() if r.at is not None)
+    assert len(times) == 21
+    for i in range(15, len(times)):
+        assert times[i] - times[i - 15] >= 60.0 - 1e-6, (i, times[i - 15], times[i])
+    assert sleep.delays, "the 16th request had to wait"
+    assert max(sleep.delays) <= 60.0 + 1e-6
+
+
+def test_a_good_run_never_waits(tmp_path: Path) -> None:
+    # Seven requests: nothing to retry and nothing to pace (Appendices E and F).
+    sleep = FakeSleep()
+    result = run_with_fake(tmp_path, FakeOpenRouter(), sleep)
+    assert result.status == "complete"
+    assert [d for d in sleep.delays if d > 0] == []
 
 
 @pytest.mark.parametrize("kind", ["null", "empty", "reasoning_only"])
@@ -568,12 +670,36 @@ def test_retry_after_is_obeyed(tmp_path: Path) -> None:
     assert 7.0 in sleep.delays
 
 
-def test_rate_limit_reset_wait_is_capped_at_60_seconds(tmp_path: Path) -> None:
-    # A reset an hour away (in ms, as OpenRouter sends it) is waited for at most 60 s.
-    reset_ms = str(int((time.time() + 3600) * 1000))
+def test_retry_after_is_capped_at_60_seconds(tmp_path: Path) -> None:
+    # Appendix E: "No wait is longer than 60 s", Retry-After included.
+    fake = FakeOpenRouter()
+    fake.script("jon", http_error(503, headers={"Retry-After": "90"}))
+    sleep = FakeSleep()
+    result = run_with_fake(tmp_path, fake, sleep)
+    assert result.status == "complete"
+    assert 60.0 in sleep.delays
+    assert max(sleep.delays) <= 60.0
+
+
+def test_rate_limit_reset_is_milliseconds_since_the_epoch(tmp_path: Path) -> None:
+    # Appendix E: wait until X-RateLimit-Reset (ms since the Unix epoch), read by `clock`.
+    sleep = FakeSleep(FakeClock())
+    reset_ms = str(int((sleep.clock() + 30) * 1000))
     fake = FakeOpenRouter(key_remaining=40)
     fake.script("jon", http_error(429, headers={"X-RateLimit-Reset": reset_ms}))
-    sleep = FakeSleep()
+    result = run_with_fake(tmp_path, fake, sleep)
+    assert result.status == "complete"
+    assert fake.chat_count("jon") == 2
+    assert [d for d in sleep.delays if d > 0], "the client waited"
+    assert any(abs(d - 30.0) <= 1.0 for d in sleep.delays), sleep.delays
+
+
+def test_rate_limit_reset_wait_is_capped_at_60_seconds(tmp_path: Path) -> None:
+    # A reset an hour away (in ms, as OpenRouter sends it) is waited for at most 60 s.
+    sleep = FakeSleep(FakeClock())
+    reset_ms = str(int((sleep.clock() + 3600) * 1000))
+    fake = FakeOpenRouter(key_remaining=40)
+    fake.script("jon", http_error(429, headers={"X-RateLimit-Reset": reset_ms}))
     result = run_with_fake(tmp_path, fake, sleep)
     assert result.status == "complete"
     assert 60.0 in sleep.delays
@@ -710,16 +836,27 @@ def test_costs_are_summed_exactly_as_decimals(tmp_path: Path) -> None:
 
 
 def test_no_new_call_starts_once_the_cap_is_passed(tmp_path: Path) -> None:
-    # Appendix F, during the run: 4 x 0.10 > 0.25, so no judge may start.
+    # Appendices E and F, during the run: 3 x 0.10 is under the cap of 0.35 and 4 x 0.10
+    # is above it, so all four advocates answer (however many run at once) and no judge
+    # may start: aborted, "stopped: cost cap reached", exit 2.
     fake = FakeOpenRouter()
     for adv in ADVOCATES:
         fake.script(adv, reply_answer(GOOD[adv], cost=0.1))
-    config = write_config(tmp_path, cost_cap="0.25")
+    config = write_config(tmp_path, cost_cap="0.35")
     result = run_with_fake(tmp_path, fake, config_path=config)
+    assert fake.chat_count() == 4
     for judge in JUDGES:
         assert fake.chat_count(judge) == 0
-    assert result.status != "complete"
-    assert result.exit_code != 0
+    assert result.status == "aborted"
+    assert result.exit_code == 2
+    assert result.stop_reason == CAP_STOP
+    run_dir = run_dir_of(result)
+    rj = run_json(run_dir)
+    assert rj["status"] == "aborted"
+    assert rj["stop_reason"] == CAP_STOP
+    b = budget(run_dir)
+    assert b["status"] == "aborted"
+    assert dec(b["totals"]["cost_usd"]) == Decimal("0.4")
 
 
 @pytest.mark.parametrize("where", ["default", "one_role"])
@@ -772,10 +909,40 @@ def test_exactly_7_free_requests_left_is_enough(tmp_path: Path) -> None:
     assert fake.chat_count() == 7
 
 
-def test_an_absent_quota_field_lets_the_run_go_on(tmp_path: Path) -> None:
-    fake = FakeOpenRouter(key_remaining=None)
+def test_a_read_quota_is_recorded_as_checked(tmp_path: Path) -> None:
+    # C.2 and F: "quota_checked": true when the key status was read.
+    fake = FakeOpenRouter()
     result = run_with_fake(tmp_path, fake)
     assert result.status == "complete"
+    assert run_json(run_dir_of(result))["quota_checked"] is True
+
+
+@pytest.mark.parametrize("key_status", [None, "error"], ids=["field_absent", "key_status_500"])
+def test_an_unreadable_quota_lets_the_run_go_on_unchecked(
+    tmp_path: Path, key_status: Any
+) -> None:
+    # F: if the field is absent, or the key status fails in any other way, the run goes
+    # on and run.json records "quota_checked": false.
+    fake = FakeOpenRouter(key_remaining=key_status)
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "complete"
+    assert result.exit_code == 0
+    assert fake.chat_count() == 7
+    assert run_json(run_dir_of(result))["quota_checked"] is False
+
+
+@pytest.mark.parametrize("status", [401, 402])
+def test_a_401_or_402_on_the_key_status_stops_with_exit_3(tmp_path: Path, status: int) -> None:
+    # F: "A 401 or 402 there is handled as in Appendix E": aborted, exit 3, never retried.
+    fake = FakeOpenRouter()
+    fake.key_error_status = status
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "aborted"
+    assert result.exit_code == 3
+    assert result.run_dir is None
+    assert fake.chat_count() == 0
+    assert len(fake.requests_to("/key")) == 1
+    assert folder_is_empty(tmp_path / "runs")
 
 
 # --------------------------------------------------------------------- setup errors
@@ -1023,7 +1190,7 @@ def test_the_database_holds_the_same_figures(tmp_path: Path) -> None:
             assert row["cached_tokens"] == att["cached_tokens"]
             assert isinstance(row["cost_usd"], str), "cost_usd is decimal text"
             assert dec(row["cost_usd"]) == dec(att["cost_usd"])
-            assert truthy(row["valid"]) is att["valid"]
+            assert row["valid"] == (1 if att["valid"] else 0), "H.6: valid is 0 or 1"
     for judge in JUDGES:
         row = next(c for c in calls if c["role"] == judge)
         assert row["verdict"] == verdict_of(judge)
@@ -1031,6 +1198,113 @@ def test_the_database_holds_the_same_figures(tmp_path: Path) -> None:
         assert all(c["verdict"] is None for c in calls if c["role"] == adv)
     assert sum(c["prompt_tokens"] for c in calls) == b["totals"]["prompt_tokens"]
     assert sum(c["completion_tokens"] for c in calls) == b["totals"]["completion_tokens"]
+
+
+def test_the_calls_table_records_errors_and_verdicts_as_h6_says(tmp_path: Path) -> None:
+    # H.6: error is null for a valid answer and the violations joined by "; " for an
+    # invalid one; verdict is null unless the judge's answer was valid.
+    bad_jon = answer("bad_cite_F9")
+    fake = FakeOpenRouter()
+    fake.script("jon", bad_jon)
+    fake.script("judge_a", bad_judge_a())
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "complete"
+    db = tmp_path / "tribunal.db"
+    rows = db_query(db, "SELECT * FROM calls ORDER BY role, attempt")
+    by = {(r["role"], r["attempt"]): r for r in rows}
+    assert len(rows) == 9
+    assert by[("jon", 1)]["error"] == "; ".join(validate_answer("advocate", bad_jon))
+    assert by[("jon", 1)]["valid"] == 0
+    assert by[("jon", 2)]["error"] is None
+    assert by[("jon", 2)]["valid"] == 1
+    assert by[("judge_a", 1)]["error"] == "; ".join(validate_answer("judge", bad_judge_a()))
+    assert by[("judge_a", 1)]["verdict"] is None
+    assert by[("judge_a", 2)]["verdict"] == verdict_of("judge_a")
+    assert by[("judge_a", 2)]["error"] is None
+    for role in ROLES:
+        assert by[(role, 1 if role not in ("jon", "judge_a") else 2)]["error"] is None
+
+
+def test_a_failed_request_is_recorded_as_http_status_and_message(tmp_path: Path) -> None:
+    # H.6: calls.error is "HTTP <status>: <message>" for a failed request.
+    message = "No endpoints found matching your data policy"
+    fake = FakeOpenRouter()
+    fake.script("judge_b", http_error(404, message))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "aborted"
+    rows = db_query(tmp_path / "tribunal.db", "SELECT * FROM calls WHERE role = ?",
+                    ("judge_b",))
+    assert len(rows) == 1
+    error = rows[0]["error"]
+    assert isinstance(error, str)
+    assert error.startswith("HTTP 404: ")
+    assert message in error
+    assert rows[0]["verdict"] is None
+    assert rows[0]["valid"] == 0
+
+
+def test_unreported_cached_tokens_are_null_not_zero(tmp_path: Path) -> None:
+    # Appendix D: cached_tokens is recorded only if OpenRouter reports it; otherwise it
+    # is null, in the budget and in the database.
+    fake = FakeOpenRouter()
+    fake.script("tyrion", reply_answer(GOOD["tyrion"], cached=False))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "complete"
+    b = budget(run_dir_of(result))
+    assert agent(b, "tyrion")["attempts"][0]["cached_tokens"] is None
+    assert agent(b, "grey_worm")["attempts"][0]["cached_tokens"] == (
+        usage_for("grey_worm")["cached_tokens"]
+    )
+    rows = db_query(tmp_path / "tribunal.db", "SELECT role, cached_tokens FROM calls")
+    by_role = {r["role"]: r["cached_tokens"] for r in rows}
+    assert by_role["tyrion"] is None
+    assert by_role["grey_worm"] == usage_for("grey_worm")["cached_tokens"]
+
+
+def test_the_run_id_is_the_start_time_read_from_the_clock(tmp_path: Path) -> None:
+    # Appendix C and N.2: run_id = UTC start time, YYYY-MM-DDTHH-MM-SSZ, from `clock`.
+    sleep = FakeSleep(FakeClock(START))
+    result = run_with_fake(tmp_path, FakeOpenRouter(), sleep)
+    run_dir = run_dir_of(result)
+    assert run_dir.name == START_RUN_ID
+    rj = run_json(run_dir)
+    assert rj["run_id"] == START_RUN_ID
+    assert rj["started_at"].startswith("2026-12-21T14:03:22")
+
+
+def test_a_given_run_id_is_used_everywhere(tmp_path: Path) -> None:
+    # N.2: the website passes run_id; the run folder, files and database use it.
+    given = "2026-01-02T03-04-05Z"
+    result = run_with_fake(tmp_path, FakeOpenRouter(), run_id=given)
+    run_dir = run_dir_of(result)
+    assert run_dir.name == given
+    assert run_json(run_dir)["run_id"] == given
+    assert budget(run_dir)["run_id"] == given
+    rows = db_query(tmp_path / "tribunal.db", "SELECT id, status FROM runs")
+    assert rows == [{"id": given, "status": "complete"}]
+
+
+def test_a_runs_row_that_already_has_the_run_id_is_updated(tmp_path: Path) -> None:
+    # H.6: run_case writes the runs row, "or updates a runs row that already has its
+    # run_id" (the website stores it first).
+    first = run_with_fake(tmp_path, FakeOpenRouter())
+    db = tmp_path / "tribunal.db"
+    row = db_query(db, "SELECT * FROM runs WHERE id = ?", (run_dir_of(first).name,))[0]
+    given = "2026-12-22T09-00-00Z"
+    db_execute(
+        db,
+        "INSERT INTO runs (id, charge_sheet_id, status, started_at, finished_at, run_dir, "
+        "stop_reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (given, row["charge_sheet_id"], "running", "2026-12-22T09:00:00Z", None, "", None),
+    )
+    second = run_with_fake(tmp_path, FakeOpenRouter(), run_id=given)
+    assert second.status == "complete"
+    rows = db_query(db, "SELECT * FROM runs WHERE id = ?", (given,))
+    assert len(rows) == 1
+    assert rows[0]["status"] == "complete"
+    assert Path(rows[0]["run_dir"]).name == given
+    calls = db_query(db, "SELECT * FROM calls WHERE run_id = ?", (given,))
+    assert len(calls) == 7
 
 
 def test_no_database_is_written_when_db_path_is_none(tmp_path: Path) -> None:
@@ -1115,17 +1389,18 @@ def test_the_protocol_has_the_parts_of_c1_in_order(tmp_path: Path) -> None:
     assert "complete" in own
     rows = md_table(md, ["Role", "Model", "Prompt version"])
     assert len(rows) == 7
+    # C.1 details: the Role column holds the role ID as written in Appendix A.
+    assert sorted(r[0].strip("`") for r in rows) == sorted(ROLES)
     for role in ROLES:
-        key = role.replace("_", " ")
-        matching = [r for r in rows if key in r[0].lower().replace("_", " ")]
+        matching = [r for r in rows if r[0].strip("`") == role]
         assert len(matching) == 1, role
         assert MODEL in matching[0][1]
         assert prompt_version(role) in matching[0][2]
 
-    # 2. The Bench: columns A, B, C; rows Verdict, Main principle, Doubt; nothing more.
+    # 2. The Bench: columns A, B, C; rows exactly Verdict, Main principle, Doubt.
     assert "The Bench" in own
     bench = bench_rows(md)
-    assert set(bench) == {"Verdict", "Main principle", "Doubt"}
+    assert list(bench) == ["Verdict", "Main principle", "Doubt"]
     for i, judge in enumerate(JUDGES):
         assert squash(marked_text(bench["Verdict"][i], judge)) == verdict_of(judge)
         assert squash(section(GOOD[judge], "Main principle")) in squash(
@@ -1147,17 +1422,21 @@ def test_the_protocol_has_the_parts_of_c1_in_order(tmp_path: Path) -> None:
             assert line in block
         assert squash(section(GOOD[judge], "Strongest objection")) in squash(block)
 
-    # 4. The Arguments Heard, verbatim, inside each advocate's marks.
+    # 4. The Arguments Heard: in the argument order of run.json, each byte for byte inside
+    # its marks, its own ## headings included (C.1 details).
     for adv in ADVOCATES:
-        assert GOOD[adv].strip() in marked_text(md, adv)
+        assert marked_text(md, adv).strip() == read_text(raw(run_dir, f"{adv}.md")).strip()
+        assert marked_text(md, adv).strip() == GOOD[adv].strip()
+    advocate_marks = [m.group(1) for m in MARK_RE.finditer(md) if m.group(1) in ADVOCATES]
+    assert advocate_marks == run_json(run_dir)["argument_order"] == list(ARGUMENT_ORDER)
 
     # 5. Budget, pointing to budget.json, after the arguments.
     assert md.rindex("budget.json") > md.index("The Arguments Heard")
 
-    # 6. The fixed closing note, last.
+    # 6. The fixed closing note is the last text of the protocol.
     tail = md.rstrip().rstrip("*_ \n")
-    assert tail.endswith(CLOSING_NOTE.rstrip(".")) or tail.endswith(CLOSING_NOTE)
-    assert md.rindex(CLOSING_NOTE.rstrip(".")) > md.rindex("budget.json")
+    assert tail.endswith(CLOSING_NOTE)
+    assert md.rindex(CLOSING_NOTE) > md.rindex("budget.json")
 
 
 def test_all_agent_text_in_the_protocol_sits_between_marks(tmp_path: Path) -> None:
@@ -1188,6 +1467,21 @@ def test_the_html_protocol_has_the_marks_of_n5(tmp_path: Path) -> None:
         assert verdict_of(judge) in page.text_of_ruling(JUDGE_LETTER[judge])
     assert forbidden_found(page.outside_text()) == []
     assert CLOSING_NOTE in squash(page.text())
+
+
+def test_bench_cells_in_protocol_html_carry_data_bench_never_data_ruling(
+    tmp_path: Path,
+) -> None:
+    # J (G5 details): Bench cells carry data-bench="A" (B, C) and data-agent, never
+    # data-ruling; exactly 3 elements carry data-ruling.
+    fake = FakeOpenRouter()
+    result = run_with_fake(tmp_path, fake)
+    page = outline(read_text(run_dir_of(result) / "protocol.html"))
+    assert page.ruling_order == ["A", "B", "C"]
+    assert {letter for letter, _, _ in page.bench_cells} == {"A", "B", "C"}
+    for letter, agent_role, ruling in page.bench_cells:
+        assert ruling is None, "a Bench cell never carries data-ruling"
+        assert agent_role == {v: k for k, v in JUDGE_LETTER.items()}[letter]
 
 
 def test_an_agent_saying_overall_is_quoted_text_not_a_merge(tmp_path: Path) -> None:

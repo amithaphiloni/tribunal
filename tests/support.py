@@ -71,6 +71,19 @@ CLOSING_NOTE = "The three rulings are independent and are not combined into one 
 NO_VALID_RULING = "No valid ruling (failed after 3 attempts)"
 QUOTA_STOP = "stopped: free quota used up"  # Appendix E
 COST_STOP = "cost not reported"  # Appendix E
+CAP_STOP = "stopped: cost cap reached"  # Appendix E
+LIMIT_STOP = "stopped: request limit reached"  # Appendix E
+INTERRUPTED_STOP = "interrupted: the server stopped during the run"  # H.4.1
+REPAIR_START = "Your answer is invalid:"  # Appendix E
+REPAIR_END = "Write the full answer again, in exactly the required form."  # Appendix E
+TASK_WORDS = "Answer in exactly this form"  # A.1, message 4
+# A.1: the argument titles of message 2, exactly as the SPEC writes them.
+ARGUMENT_TITLES = {
+    "jon": "### Argument of Jon Snow (defense)",
+    "daenerys": "### Argument of Daenerys Targaryen (prosecution)",
+    "tyrion": "### Argument of Tyrion Lannister (defense)",
+    "grey_worm": "### Argument of Grey Worm (prosecution)",
+}
 STATUSES = ("running", "complete", "incomplete", "aborted")  # C.3
 
 RUN_ID_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$")  # Appendix C
@@ -251,8 +264,8 @@ CITATION_RE = re.compile(r"\[(F\d+|S\d+E\d+)\]")
 
 
 def citation_is_valid(tag: str) -> bool:
-    """B.3: F1-F8, or an episode in the range S1E1 to S8E6 (seasons 1-6 have 10 episodes,
-    season 7 has 7; the tests only use tags whose validity does not depend on that detail)."""
+    """B.3 and B.5: F1-F8, or an episode that exists (Seasons 1-6 have Episodes 1-10,
+    Season 7 has 1-7, Season 8 has 1-6)."""
     m = re.fullmatch(r"F(\d+)", tag)
     if m:
         return 1 <= int(m.group(1)) <= 8
@@ -498,12 +511,21 @@ class PageOutline(HTMLParser):
         self.agent_text: dict[str, list[str]] = {}
         self.outside: list[str] = []  # visible text outside every data-agent element
         self.all_text: list[str] = []
+        # J (G5): every element with data-bench, as (letter, data-agent, data-ruling)
+        self.bench_cells: list[tuple[str, str | None, str | None]] = []
 
     def _attrs(self, attrs: list[tuple[str, str | None]]) -> tuple[str | None, str | None]:
         d = dict(attrs)
         return d.get("data-agent"), d.get("data-ruling")
 
+    def _bench(self, attrs: list[tuple[str, str | None]]) -> None:
+        d = dict(attrs)
+        if "data-bench" in d:
+            self.bench_cells.append((d["data-bench"] or "", d.get("data-agent"),
+                                     d.get("data-ruling")))
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._bench(attrs)
         agent, ruling = self._attrs(attrs)
         if ruling is not None:
             self.ruling_order.append(ruling)
@@ -515,6 +537,7 @@ class PageOutline(HTMLParser):
             self._stack.append((tag, agent, ruling))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._bench(attrs)
         agent, ruling = self._attrs(attrs)
         if ruling is not None:
             self.ruling_order.append(ruling)
@@ -587,6 +610,14 @@ def replace_in_outputs(run_dir: Path, old: str, new: str) -> int:
     return changed
 
 
+def replace_in_raw_answer(run_dir: Path, role: str, old: str, new: str) -> None:
+    """Damage only the final output raw/<role>.md, which G1, G2, G3 and G8 read (J)."""
+    path = run_dir / "raw" / f"{role}.md"
+    text = read_text(path)
+    assert text.count(old) == 1, (role, old)
+    write_text(path, text.replace(old, new))
+
+
 def edit_json(path: Path, edit: Any) -> None:
     data = json.loads(read_text(path))
     edit(data)
@@ -606,12 +637,19 @@ def run_with_fake(
     db: bool = True,
     api_key: str = KEY,
     modified: bool = False,
+    run_id: str | None = None,
 ) -> Any:
-    """Call tribunal.core.run_case (N.2) with the fake LLM. Call it from a test body."""
+    """Call tribunal.core.run_case (N.2) with the fake LLM. Call it from a test body.
+
+    The fake sleep's fake clock is passed as `clock` and attached to the fake, so waits
+    move time forward and each request records when it arrived."""
     from fakes import FakeSleep
 
     from tribunal.core import run_case
 
+    if sleep is None:
+        sleep = FakeSleep()
+    fake.clock = sleep.clock
     return run_case(
         charge_sheet if charge_sheet is not None else load_charge_sheet(),
         repo_root=REPO_ROOT,
@@ -620,8 +658,10 @@ def run_with_fake(
         db_path=(tmp_path / "tribunal.db") if db else None,
         api_key=api_key,
         transport=fake.transport,
-        sleep=sleep if sleep is not None else FakeSleep(),
+        sleep=sleep,
+        clock=sleep.clock,
         modified=modified,
+        run_id=run_id,
     )
 
 

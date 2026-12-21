@@ -94,11 +94,63 @@ def test_what_is_not_allowed_appears() -> None:
 
 
 def test_citation_convention_appears() -> None:
-    # A.1 last item: the citation convention of B.3.
-    out = render(load_charge_sheet())
-    assert "S8E6" in out
-    assert "S1E1" in out
-    assert "Guess:" in out
+    # A.1: the citation convention names [F1]-[F8], the range S1E1 to S8E6, and Guess:,
+    # after what is not allowed (it is the last part).
+    cs = load_charge_sheet()
+    out = render(cs)
+    not_allowed = out.index(cs["evidence"]["not_allowed"])
+    tail = out[not_allowed + len(cs["evidence"]["not_allowed"]):]
+    for needle in ("[F1]", "[F8]", "S1E1", "S8E6", "Guess:"):
+        assert needle in tail, needle
+
+
+def lines_of(text: str) -> list[str]:
+    return [line.rstrip() for line in text.splitlines()]
+
+
+def test_each_fact_is_one_line_tag_space_text() -> None:
+    # A.1: "[F1] <text>".
+    cs = load_charge_sheet()
+    lines = lines_of(render(cs))
+    for fact in cs["agreed_facts"]:
+        assert f"[{fact['id']}] {fact['text']}" in lines, fact["id"]
+
+
+def test_each_rule_is_one_line_tag_space_text() -> None:
+    # A.1: "[E1] <text>".
+    cs = load_charge_sheet()
+    lines = lines_of(render(cs))
+    for rule in cs["evidence"]["rules"]:
+        assert f"[{rule['id']}] {rule['text']}" in lines, rule["id"]
+
+
+def test_each_question_is_one_line_tag_name_colon_text() -> None:
+    # A.1: "[Q1] Urgency: <text>".
+    cs = load_charge_sheet()
+    lines = lines_of(render(cs))
+    for q in cs["open_questions"]:
+        assert f"[{q['id']}] {q['name']}: {q['text']}" in lines, q["id"]
+
+
+def test_no_leader_exceptions_are_said_as_none() -> None:
+    # A.1: with none, the case file says "Leader exceptions: none".
+    cs = load_charge_sheet()
+    assert cs["evidence"]["leader_exceptions"] == []
+    assert "Leader exceptions: none" in render(cs)
+
+
+def test_a_leader_exception_is_rendered_as_a_list_line() -> None:
+    # A.1: "- <source> (allowed by <allowed_by>, <date>)".
+    cs = load_charge_sheet()
+    cs["evidence"]["leader_exceptions"] = [
+        {"source": "A raven from the Wall", "allowed_by": "the course leader",
+         "date": "2026-12-21"},
+    ]
+    out = render(cs)
+    assert "- A raven from the Wall (allowed by the course leader, 2026-12-21)" in lines_of(out)
+    assert "Leader exceptions: none" not in out
+    not_allowed = out.index(cs["evidence"]["not_allowed"])
+    assert out.index("- A raven from the Wall") > not_allowed
 
 
 def test_parts_come_in_the_order_of_a1() -> None:

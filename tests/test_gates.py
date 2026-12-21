@@ -25,6 +25,7 @@ from support import (
     gate_map,
     read_text,
     replace_in_outputs,
+    replace_in_raw_answer,
     run_with_fake,
     write_text,
 )
@@ -174,6 +175,29 @@ def test_g3_catches_a_closing_over_120_words(tmp_path: Path) -> None:
     assert_fails(check(run_dir), "G3")
 
 
+# --------------------------------------------------------------------- the final outputs
+
+
+@pytest.mark.parametrize(
+    ("gate", "role", "old", "new"),
+    [
+        ("G1", "judge_a", "NOT JUSTIFIED", "Not justified."),
+        ("G2", "tyrion", "## Strongest point against you", "## Strongest point against me"),
+        ("G3", "jon", "Weigh what I knew at that moment, and leave the verdict to the judges.",
+         "Weigh what I knew at that moment, and leave the verdict to the judges. "
+         + " ".join(["and"] * 60)),
+        ("G8", "daenerys", "[S3E10]", "[S7E8]"),
+    ],
+)
+def test_g1_g2_g3_g8_read_the_final_output_of_each_role(
+    tmp_path: Path, gate: str, role: str, old: str, new: str
+) -> None:
+    # J details: G1, G2, G3 and G8 read raw/<role>.md. Only that file is damaged here.
+    run_dir = good_run(tmp_path)
+    replace_in_raw_answer(run_dir, role, old, new)
+    assert_fails(check(run_dir), gate)
+
+
 # --------------------------------------------------------------------- G4 isolation
 
 
@@ -198,6 +222,26 @@ def test_g4_catches_an_advocate_that_saw_another_advocates_argument(tmp_path: Pa
     run_dir = good_run(tmp_path)
     add_to_saved_request(run_dir, "jon", GOOD["tyrion"])
     assert_fails(check(run_dir), "G4")
+
+
+def test_g4_matches_paragraphs_with_whitespace_collapsed(tmp_path: Path) -> None:
+    # J details: paragraphs are compared with whitespace collapsed, so a re-wrapped copy
+    # of another judge's output is still caught.
+    run_dir = good_run(tmp_path)
+    rewrapped = re.sub(r"\s+", " ", GOOD["judge_c"]).strip()
+    add_to_saved_request(run_dir, "judge_b", rewrapped)
+    assert_fails(check(run_dir), "G4")
+
+
+def test_g4_ignores_shared_short_lines(tmp_path: Path) -> None:
+    # J details: shared short lines, such as "## Doubt" or a verdict, are below the
+    # 20-word limit and never match.
+    run_dir = good_run(tmp_path)
+    add_to_saved_request(run_dir, "judge_a", "## Verdict\nJUSTIFIED\n\n## Doubt")
+    add_to_saved_request(run_dir, "judge_c", "NOT JUSTIFIED\n\n## Main principle")
+    add_to_saved_request(run_dir, "tyrion", "## Position\n\n## Closing")
+    results = gate_map(check(run_dir))
+    assert results["G4"].passed is True, results["G4"].detail
 
 
 # --------------------------------------------------------------------- G5 no-merge
@@ -377,7 +421,12 @@ def test_g8_does_not_require_guess(tmp_path: Path) -> None:
     ("file", "old", "new"),
     [
         ("specs/charge_sheet.yaml", "killed huge numbers", "killed vast numbers"),
-        ("specs/charge_sheet.yaml", "TRB-JS-001", "TRB-JS-002"),
+        ("specs/charge_sheet.yaml", "title: The killing of Daenerys Targaryen",
+         "title: The murder of Daenerys Targaryen"),
+        ("specs/charge_sheet.yaml", "- what happens in the HBO TV series",
+         "- what happens in the HBO TV show"),
+        ("specs/charge_sheet.yaml", "- the agreed facts in the charge sheet",
+         "- the agreed facts of the charge sheet"),
         ("specs/output_formats.yaml", "state it fairly, then answer it.",
          "state it fairly, then rebut it."),
     ],
@@ -394,6 +443,22 @@ def test_g9_catches_a_spec_text_that_drifted_from_the_pack(
     results = gate_map(check(run_dir, repo_root=repo))
     assert results["G9"].passed is False
     assert results["G9"].detail.strip()
+
+
+def test_g9_ignores_id_values_schema_version_and_comments(tmp_path: Path) -> None:
+    # J details: G9 covers every string in charge_sheet.yaml except the values of id
+    # keys, schema_version and the comments.
+    run_dir = good_run(tmp_path)
+    repo = copy_repo(tmp_path / "repo")
+    path = repo / "specs" / "charge_sheet.yaml"
+    text = read_text(path)
+    for old, new in [("id: TRB-JS-001", "id: TRB-JS-999"),
+                     ("# Charge sheet for case", "# A comment that is not in the pack:")]:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    write_text(path, text)
+    results = gate_map(check(run_dir, repo_root=repo))
+    assert results["G9"].passed is True, results["G9"].detail
 
 
 def test_g9_passes_on_an_unchanged_copy_of_the_repo(tmp_path: Path) -> None:

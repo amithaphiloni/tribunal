@@ -95,10 +95,59 @@ def test_a_missing_guess_prefix_is_never_a_violation() -> None:
     assert validate("advocate", GOOD["jon"]) == []
 
 
-@pytest.mark.parametrize("tags", ["[F1]", "[F8]", "[S1E1]", "[S8E6]", "[S3E10]", "[F2][S8E5]"])
+@pytest.mark.parametrize(
+    "tags",
+    ["[F1]", "[F8]", "[S1E1]", "[S8E6]", "[S3E10]", "[F2][S8E5]", "[S6E10]", "[S7E7]",
+     "[S8E1]"],
+)
 def test_valid_citations_are_accepted(tags: str) -> None:
-    # B.3: F1-F8 and episodes S1E1 to S8E6 (S3E10 lies inside that range).
+    # B.3 and B.5: F1-F8 and episodes that exist (Seasons 1-6: 10, Season 7: 7, Season 8: 6).
     assert validate("advocate", jon_with_point_2_citing(tags)) == []
+
+
+# ------------------------------------------------------------------ B.5 validity details
+
+
+@pytest.mark.parametrize("tags", ["[S7E8]", "[S1E11]", "[S6E11]", "[S7E10]"])
+def test_an_episode_that_does_not_exist_is_rejected(tags: str) -> None:
+    # B.5: Season 7 has Episodes 1-7; Seasons 1-6 have Episodes 1-10.
+    assert validate("advocate", jon_with_point_2_citing(tags)) != []
+
+
+@pytest.mark.parametrize("tags", ["[F4][F9]", "[F9][F4]", "[S8E6][S7E8]", "[F4][S8E7]"])
+def test_one_invalid_tag_next_to_a_valid_one_is_rejected(tags: str) -> None:
+    # B.5: "One invalid tag, such as [F9], makes the answer invalid, even next to a
+    # valid one."
+    assert validate("advocate", jon_with_point_2_citing(tags)) != []
+
+
+def test_an_invalid_tag_outside_the_points_is_rejected() -> None:
+    # B.5: every citation tag anywhere in the answer must be valid.
+    text = GOOD["jon"]
+    doubt = section(text, "Doubt")
+    assert text.count(doubt) == 1
+    assert validate("advocate", text.replace(doubt, doubt + " [F9]")) != []
+    judge = GOOD["judge_b"]
+    objection = section(judge, "Strongest objection")
+    assert judge.count(objection) == 1
+    assert validate("judge", judge.replace(objection, objection + " [S9E1]")) != []
+
+
+@pytest.mark.parametrize(
+    ("role", "preamble"),
+    [("jon", "Here is my answer.\n"), ("judge_c", "Ruling of Judge C\n\n"),
+     ("tyrion", "# Tyrion Lannister\n")],
+)
+def test_text_before_the_first_heading_is_rejected(role: str, preamble: str) -> None:
+    # B.5: the answer must start with its first heading.
+    assert validate(KIND[role], preamble + GOOD[role]) != []
+
+
+def test_blank_lines_between_a_heading_and_its_content_are_allowed() -> None:
+    # B.5: blank lines between a heading and its content are allowed.
+    text = GOOD["jon"].replace("## Position\n", "## Position\n\n\n")
+    text = text.replace("## Closing\n", "## Closing\n\n")
+    assert validate("advocate", text) == []
 
 
 # ------------------------------------------------------------------ bad answers
