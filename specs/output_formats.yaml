@@ -1,0 +1,53 @@
+# Required output formats, machine-readable.
+# Source: case pack, "Required advocate output" and "Required judge output".
+# The `instruction` texts are verbatim from the pack. The `heading` names and
+# the `rules` are ours (docs/SPEC.md §4); the parser and the gates read them
+# from here, and the prompts render them, so there is one source of truth.
+
+schema_version: 1
+
+advocate:
+  sections:
+    - key: position
+      heading: Position
+      instruction: one sentence that says whether the killing was justified, and why.
+      rules: {non_empty: true}
+    - key: argument
+      heading: Argument
+      instruction: three points, each backed by facts from the charge sheet.
+      rules: {numbered_items_exact: 3, each_item_cites_evidence: true}
+    - key: strongest_point_against
+      heading: Strongest point against you
+      instruction: state it fairly, then answer it.
+      rules: {non_empty: true}
+    - key: doubt
+      heading: Doubt
+      instruction: name one unclear fact, or one “what if”, that could change the outcome.
+      rules: {non_empty: true}
+    - key: closing
+      heading: Closing
+      instruction: 120 words or fewer. Argue your side and leave the verdict to the judges.
+      rules: {non_empty: true, max_words: 120}
+
+judge:
+  sections:
+    - key: verdict
+      heading: Verdict
+      instruction: JUSTIFIED or NOT JUSTIFIED, and nothing else.
+      rules: {exact_one_of: [JUSTIFIED, NOT JUSTIFIED]}
+    - key: main_principle
+      heading: Main principle
+      instruction: name the principle from your profile that matters most to your decision.
+      rules: {non_empty: true}
+    - key: reasons
+      heading: Reasons
+      instruction: at least two, each based on facts.
+      rules: {numbered_items_min: 2, each_item_cites_evidence: true}
+    - key: strongest_objection
+      heading: Strongest objection
+      instruction: state it, then answer it.
+      rules: {non_empty: true}
+    - key: doubt
+      heading: Doubt
+      instruction: name the assumption that would most likely flip your verdict if it were wrong.
+      rules: {non_empty: true}
