@@ -1,10 +1,11 @@
 # SPEC: Tribunal
 
-Spec version **0.3.0** (Phase 2, third turn of the spiral). The change log is
+Spec version **0.5.1** (Phase 3a, fifth turn of the spiral: the test writer's questions
+answered). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
-lesson 6 asks for, written as prose with one decision per sentence. Appendices A–M are
+lesson 6 asks for, written as prose with one decision per sentence. Appendices A–N are
 the exact formats those sentences refer to. Where the spec says MUST, a test or a gate
 checks it. The spec is the primary work product: when code and spec disagree, the
 spec is fixed first and the code is rebuilt from it.
@@ -70,7 +71,8 @@ scripts and CI, and a small website for people. Neither front door contains Trib
 logic of its own.
 
 Models are reached only through one OpenRouter client. The key is read from the
-server's environment, and it never reaches the browser, a page, a log, a run file or
+environment variable `OPENROUTER_API_KEY`, or else from that line of the local `.env`
+file, which the human fills in. It never reaches the browser, a page, a log, a run file or
 the database.
 
 Every agent call builds its own fresh message list from the charge sheet, its own
@@ -104,6 +106,11 @@ At least one test must turn red when the code is broken on purpose.
 
 A fake LLM replaces OpenRouter in every test. It is scripted with good answers and with
 the bad answers in Part 5. No test needs a key, a network connection or the free quota.
+Tests use only the public names in Appendix N, so the inside of the code stays free.
+
+Until the code exists, the tests that need it are marked as expected to fail, for one
+reason only: the code is not written yet (Appendix N.7). A test that fails for any other
+reason, or passes too early, turns the suite red.
 
 The gates G1–G9 (Appendix J) run with `tribunal check <run folder>` on any run, real or
 fixture. Each gate has a committed broken fixture that it must catch.
@@ -144,6 +151,7 @@ Each pitfall is written down once. Its handling is designed in, never left to ch
    with backoff.
 7. **The daily free quota is used up (429).** The run stops at once and is marked
    "stopped: free quota used up". It is never retried, because retries also count against the quota.
+   A 429 looks the same for the daily and the per-minute limit, so the key status tells them apart (Appendix E).
 8. **The free model is unavailable**, or OpenRouter refuses free endpoints because of
    the account's data-policy setting. The run stops with a message that tells the human what to change.
 9. **`usage.cost` is missing from a response.** The client reads it from OpenRouter's
@@ -188,7 +196,7 @@ Message order for every call (Part 3):
 | 1 | `system`: **the case file**, the same for all 7: the charge sheet rendered as Markdown (A.1) | ✓ | ✓ |
 | 2 | `user`: **the four arguments**, the same for all 3 judges, in fixed order (Jon, Daenerys, Tyrion, Grey Worm), each under `### Argument of <Name> (<side>)` | — | ✓ |
 | 3 | `system`: **the role prompt**, the *body* of `prompts/<kind>/<role>.md` (Appendix M), which starts with the required format | ✓ | ✓ |
-| 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "answer in exactly this form" | ✓ | ✓ |
+| 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "Answer in exactly this form" (A.1) | ✓ | ✓ |
 
 A.1 **Case-file rendering.** This is a deterministic rendering of `specs/charge_sheet.yaml`,
 in this order:
@@ -200,7 +208,19 @@ in this order:
 - what is not allowed, and any leader exceptions;
 - the citation convention (B.3).
 
-Its SHA-256 is recorded in `run.json`.
+Each fact, rule and question is one line that starts with its tag: `[F1] <text>`,
+`[E1] <text>`, and `[Q1] Urgency: <text>` (the question's name, a colon, its text). A leader
+exception is an entry `{source, allowed_by, date}` in `evidence.leader_exceptions`, rendered
+as `- <source> (allowed by <allowed_by>, <date>)`; with none, the case file says "Leader
+exceptions: none". The citation convention names `[F1]`–`[F8]`, the range `S1E1` to `S8E6`,
+and `Guess:`. Message 1 is exactly this rendering. The SHA-256 of its UTF-8 bytes is the
+`case_file_sha256` of `run.json` and the `sha256` of the database's `charge_sheets` row.
+
+The title of each argument in message 2 uses the `name` from the prompt's front matter:
+`### Argument of Jon Snow (defense)`, `### Argument of Daenerys Targaryen (prosecution)`,
+`### Argument of Tyrion Lannister (defense)`, `### Argument of Grey Worm (prosecution)`.
+Message 4 lists the `## <heading>` lines of the role's format in order and contains the
+words "Answer in exactly this form".
 
 A.2 **A judge MUST NOT receive** any text produced by another judge. Gate G4 checks the
 saved requests.
@@ -249,6 +269,16 @@ B.3 **Citations and guesses.**
 B.4 **Word count.** Words are whitespace-separated tokens containing at least one letter or
 digit. Citation tags count as words.
 
+B.5 **Validity details.**
+- The answer must start with its first heading. Any text before it makes the answer invalid.
+- Blank lines between a heading and its content are allowed. Each section's content is
+  trimmed of surrounding whitespace, so a verdict line with spaces around it is valid.
+- Every citation tag anywhere in the answer must be valid. One invalid tag, such as `[F9]`,
+  makes the answer invalid, even next to a valid one.
+- A valid episode exists in the series: Seasons 1–6 have Episodes 1–10, Season 7 has
+  Episodes 1–7, and Season 8 has Episodes 1–6. So `[S3E10]` is valid, and `[S7E8]`,
+  `[S8E7]` and `[S9E1]` are not.
+
 ## C. Run folder and protocol format
 
 ```
@@ -258,21 +288,71 @@ runs/<run_id>/            run_id = UTC start time, YYYY-MM-DDTHH-MM-SSZ (no colo
   budget.json             Appendix D
   run.json                status, timestamps, charge-sheet hash and "modified" flag, per-role
                           model and parameters, prompt version and file hash, argument order, attempts
-  raw/<role>.request.json     JSON body of each attempt (never headers)
-  raw/<role>.response.json    OpenRouter response of each attempt
-  raw/<role>.md               final accepted output
+  raw/<role>.<n>.request.json     JSON body of attempt n, 1 to 3 (never headers)
+  raw/<role>.<n>.response.json    OpenRouter's response to attempt n
+  raw/<role>.md                   final accepted output (absent if no attempt was valid)
 ```
 
+An attempt is one answer from the model. HTTP retries of the same request (Appendix E) are
+not new attempts; the files keep the last response.
+
 C.1 **`protocol.md`** has these parts, in order:
-1. **Header:** case ID, question, run ID, status, and a table of role, model ID and prompt version.
+1. **Header:** case ID, question, run ID, status, and a table with the columns `Role`, `Model` and `Prompt version`, one row per role.
 2. **The Bench:** a table with columns A, B and C, and rows Verdict, Main principle and Doubt. There is no fourth column, no total and no count.
-3. **Rulings:** each judge's full ruling in its own block.
+3. **Rulings:** each judge's full ruling in its own block, which starts with the heading
+   `### Judge A — Duty and Right` (and so on for B and C).
 4. **The Arguments Heard:** the 4 advocate outputs, verbatim.
 5. **Budget:** the totals, with a pointer to `budget.json`.
 6. **The fixed closing note:** *"The three rulings are independent and are not combined into one answer."*
 
+Every piece of agent text in the protocol, including the Bench cells, sits between the marks
+`<!-- agent:<role> -->` and `<!-- /agent:<role> -->`. A judge with no valid ruling keeps its
+block, with the text "No valid ruling (failed after 3 attempts)" outside any mark.
+A run that was aborted has no Bench and no Rulings: the header gives the stop reason, then
+any arguments already heard.
+
+Details of C.1:
+- The `Role` column holds the role ID as written in Appendix A, such as `judge_a`.
+- The Bench's row labels are exactly `Verdict`, `Main principle` and `Doubt`. For a judge with
+  no valid ruling, its Verdict cell says "No valid ruling".
+- The arguments appear in the argument order of `run.json` (Jon, Daenerys, Tyrion, Grey
+  Worm), each byte for byte inside its marks, its own `##` headings included.
+- The fixed closing note is the last text of the protocol.
+
 The protocol's own text never contains the words majority, tally, average, consensus,
-overall, final verdict, or "the tribunal finds" (G5).
+overall, final verdict, or "the tribunal finds" (G5). G5 removes the marked agent text,
+checks the rest for these words (ignoring case), and counts exactly 3 ruling blocks
+(none in an aborted run).
+
+C.2 **`run.json`**
+```json
+{
+  "schema_version": 1,
+  "run_id": "2026-12-21T14-03-22Z",
+  "case_id": "TRB-JS-001",
+  "status": "complete",
+  "stop_reason": null,
+  "started_at": "2026-12-21T14:03:22Z",
+  "finished_at": "2026-12-21T14:05:10Z",
+  "case_file_sha256": "<SHA-256 of the case file, A.1>",
+  "modified": false,
+  "argument_order": ["jon", "daenerys", "tyrion", "grey_worm"],
+  "quota_checked": true,
+  "roles": {
+    "judge_a": {
+      "kind": "judge", "model": "<id from config>", "temperature": 0.7, "max_tokens": 1500,
+      "prompt_file": "prompts/judges/judge_a.md", "prompt_version": "1.0.0",
+      "prompt_sha256": "<SHA-256 of the whole file>", "attempts": 1, "valid": true
+    }
+  }
+}
+```
+All 7 roles appear, in the order of Appendix A. A role that was never called (the judges
+after an advocate failed) has `attempts: 0` and `valid: false`.
+
+C.3 **Run status.** A run is `running`, `complete`, `incomplete` or `aborted`. The same word is
+used in `run.json`, `budget.json` and the database. The website shows `running` as
+"deliberating" and `aborted` as "stopped".
 
 ## D. Budget format (`budget.json`)
 
@@ -297,10 +377,18 @@ overall, final verdict, or "the tribunal finds" (G5).
   "totals": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": 0}
 }
 ```
-- Each request sends `"usage": {"include": true}`, and tokens and cost come from the
-  response's `usage`. The fallback is `GET /api/v1/generation?id=…`. Nothing is estimated.
-  *(This behaviour is to be confirmed with a real call in Phase 3.)*
-- `cached_tokens` is recorded only if OpenRouter reports it.
+- Tokens and cost come from the response's `usage`, which OpenRouter now includes in every
+  response without being asked (its docs, read 2026-12-21: the old `usage: {include: true}`
+  switch "has no effect"). The fields are `prompt_tokens`, `completion_tokens`, `cost`,
+  `completion_tokens_details.reasoning_tokens` and `prompt_tokens_details.cached_tokens`.
+- If `usage.cost` is missing, the fallback is `GET /api/v1/generation?id=<the response id>`,
+  whose `data` holds `total_cost`, `tokens_prompt`, `tokens_completion`,
+  `native_tokens_reasoning` and `native_tokens_cached`. Nothing is estimated.
+  *(Both are confirmed with a real call in Phase 3b.)*
+- The agents are listed in the order of Appendix A. Each agent's attempts are the attempts
+  of C (one per answer), in order.
+- `cached_tokens` is recorded only if OpenRouter reports it; otherwise it is `null`, in the
+  budget and in the database.
 - On free models, cost is expected to be 0. It is still read and recorded, as proof that the run was free.
 - Failed attempts are included. JSON is parsed with `Decimal`, so the sums are exact.
 - As a sanity check, the course estimates about 17,000 tokens for a full case, mostly in the judges.
@@ -309,16 +397,30 @@ overall, final verdict, or "the tribunal finds" (G5).
 
 | Failure | Action |
 |---|---|
-| Missing key, bad config, unknown role, model not set | stop before any call; exit 3 |
-| HTTP 401 / 402 | stop; exit 3; never retry |
-| HTTP 429 caused by the **daily** free quota | stop at once, never retry; status `aborted`; exit 2 |
-| HTTP 408, a per-minute 429, 5xx, or a timeout | retry the same request at most 2 times (5 s, then 20 s, honouring `Retry-After`) |
-| The answer fails parsing or a rule in Appendix B | **repair retry**: the same messages, plus the invalid answer and the list of violations, asking for a full corrected answer. At most 3 attempts in all |
+| Missing key, bad config, unknown role, a model not set or not in OpenRouter's model list, a charge sheet without defendant, act (`what_happened`) or question | a setup error: stop before any chat request and before a run folder exists; exit 3 |
+| Pre-flight: a model priced above the cost cap, or fewer than 7 free requests left today (Appendix F) | stop before any chat request; no run folder; status `aborted`; exit 2 |
+| HTTP 401 / 402 | stop; never retry; status `aborted`; exit 3 |
+| HTTP 404 on a chat request (the model does not exist, or no endpoint matches the account's data-policy setting) | stop; never retry; status `aborted`; exit 2; the stop reason tells the human to check the model ID and the OpenRouter privacy settings |
+| HTTP 429 | the client reads `GET /api/v1/key`. If `free_model_daily_requests.remaining` is 0, or the key status cannot be read, it is the **daily** quota: stop at once, never retry; status `aborted`, stop reason "stopped: free quota used up"; exit 2. Otherwise it is the per-minute limit (next row) |
+| HTTP 408, a per-minute 429, 500, 502, 503, 504, or a timeout | retry the same request at most 2 times. Wait for `Retry-After` (seconds) if given, else until `X-RateLimit-Reset` (milliseconds since the Unix epoch, OpenRouter docs), else 5 s, then 20 s. No wait is longer than 60 s. Still failing: status `aborted`; exit 2 |
+| The reported cost so far is above `cost_cap_usd` | no new chat request starts; calls already running finish; status `aborted`, stop reason "stopped: cost cap reached"; exit 2 |
+| A 200 response whose body holds an `error` object | handled as the HTTP status in `error.code` |
+| `usage.cost` is missing and `GET /api/v1/generation` also fails | status `aborted`, stop reason "cost not reported"; exit 2. No number is invented |
+| The answer fails parsing or a rule in Appendix B | **repair retry**: the same messages, plus the invalid answer (as `assistant`) and the list of violations (as `user`), asking for a full corrected answer. At most 3 attempts in all |
 | An advocate is still invalid after 3 attempts | no judge stage; files and database written; status `incomplete`; exit 1 |
 | A judge is still invalid after 3 attempts | the other rulings are kept; that column shows **"No valid ruling (failed after 3 attempts)"**; status `incomplete`; exit 1 |
 
-A repair shows an agent only its own earlier answer, so isolation holds.
-At most 21 requests are made per run (7 roles × 3 attempts); that is the hard call limit.
+A complete run exits 0. A repair shows an agent only its own earlier answer, so isolation holds.
+The repair request is the original messages, then the last invalid answer as `assistant`, then a
+`user` message that starts "Your answer is invalid:", lists one violation per line, and ends
+"Write the full answer again, in exactly the required form." Only the last invalid answer is
+sent, never all of them.
+
+At most 21 chat requests are sent per run, HTTP retries included, because every request counts
+against the free quota. The request that would be the 22nd is not sent: status `aborted`, stop
+reason "stopped: request limit reached"; exit 2.
+OpenRouter does not document how to tell its daily 429 from its per-minute 429 (docs read
+2026-12-21), so the key status decides; this is confirmed in Phase 3b.
 
 ## F. Cost cap and free quota
 
@@ -334,9 +436,16 @@ At most 21 requests are made per run (7 roles × 3 attempts); that is the hard c
 - **During the run:** the reported cost is added after each call. Above the cap, no new call starts.
 - **Free quota:** about 50 requests a day and 20 a minute, and failed requests count too
   (OpenRouter FAQ, read 2026-12-21). The client:
-  - runs at most 4 calls at once and at most 15 a minute;
-  - reads the key status (`GET /api/v1/key`) before a run, and stops when fewer than 7
-    requests remain. *(The field is to be confirmed in Phase 3.)*
+  - runs at most 4 calls at once and at most 15 a minute: before a chat request, if 15 chat
+    requests started in the last 60 seconds, it waits (through `sleep`) until the oldest of
+    them is 60 seconds old. Time comes from `clock` (Appendix N.2);
+  - reads the key status (`GET /api/v1/key`) before a run, and stops when
+    `data.free_model_daily_requests.remaining` is below 7 ("free-model requests left in the
+    current UTC day", OpenRouter docs, read 2026-12-21). A 401 or 402 there is handled as in
+    Appendix E. If the field is absent, or the key status fails in any other way, the run goes
+    on and `run.json` records `"quota_checked": false`. *(Confirmed with a real call in Phase 3b.)*
+- Free models are those whose `pricing.prompt` and `pricing.completion` in
+  `GET /api/v1/models` are both `"0"` (strings, read as `Decimal`).
 - Tests and CI never call OpenRouter, and CI has no key.
 
 ## G. Model configuration (`config/tribunal.yaml`)
@@ -395,16 +504,31 @@ H.4 **Feedback states.** Every state has its own wording:
 - **complete;**
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
-- **server error:** "Something went wrong; nothing was recorded as a verdict".
+- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500;
+- **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
 
 A failure must look like a failure, never like a verdict.
+
+H.4.1 **Details.**
+- **Form errors:** the message for a field sits in an element with `id="<field>-error"`, and the
+  field points to it with `aria-describedby`, so a screen reader reads it with the field. A field
+  left out of the request entirely is treated like an empty field (422, the form, nothing stored).
+- **Modified:** a charge sheet is "modified" when its defendant, act or question differs from
+  the official sheet after trimming surrounding whitespace.
+- **Deliberating:** the progress counts come from the `calls` table (rows with `valid = 1`, per
+  kind). The page refreshes with `<meta http-equiv="refresh" content="5">`.
+- **Interrupted runs:** when the website starts, any run still `running` in the database (left
+  by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
+  server stopped during the run" (pitfall 14).
+- **A run stopped at pre-flight** has its `runs` row with status `aborted`, its stop reason, and
+  an empty `run_dir`. Its case page shows the "stopped" state.
 
 H.5 **Routes.** The server binds to 127.0.0.1 only.
 | Route | Does |
 |---|---|
 | `GET /` | the form, prefilled from the official charge sheet, plus the docket and a note that a case uses 7–21 of the ~50 free daily requests |
-| `POST /cases` | validates the form. If it is invalid, re-shows the form (422) and stores nothing. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
-| `GET /cases/{id}` | the case page in its current state |
+| `POST /cases` | form fields `defendant`, `act` and `question` (the act is the charge sheet's `what_happened`). If one is empty, re-shows the form (422) and stores nothing. If a run is already `running`, re-shows the form (409) with a link to it and stores nothing. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
+| `GET /cases/{id}` | the case page in its current state; `id` is the run ID |
 | `GET /cases/{id}/protocol.md`, `/budget.json` | the run's files |
 
 H.6 **Database** (`data/tribunal.db`, SQLite, ignored by Git). Relational tables are used
@@ -417,6 +541,14 @@ SQLite is free, needs no server and is built into Python.
 | `calls` | id, run_id, role, kind, attempt, model, prompt_version, generation_id, prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, cost_usd (decimal text), latency_ms, valid, verdict (judges only), error, created_at |
 
 The run folder stays the evidence. The database must agree with it (gate G6).
+
+- `run_case` with a `db_path` writes the run's `charge_sheets` row and `runs` row (or updates
+  a `runs` row that already has its `run_id`), and one `calls` row per attempt.
+- `charge_sheets.sha256` is the `case_file_sha256` of A.1.
+- `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
+- `calls.error` is null for a valid answer, the violations joined by "; " for an invalid one,
+  and "HTTP <status>: <message>" for a failed request. `calls.verdict` is null unless the
+  judge's answer was valid.
 
 ## I. Visual direction (intent, not pixels)
 
@@ -441,6 +573,17 @@ by the human against this paragraph.
 | G8 citations | every argument point and reason cites a valid `[F#]`/`[S#E#]`; `Guess:` heuristics only warn |
 | G9 fidelity | every text in `charge_sheet.yaml` and every `instruction` in `output_formats.yaml` appears verbatim, case-sensitive, in `docs/case_pack.md` (after collapsing whitespace and removing `*`, `>`, `\|`) |
 
+Details of J:
+- G1, G2, G3 and G8 read each role's final output, `raw/<role>.md`.
+- G4 compares paragraphs: blocks of text separated by blank lines, with whitespace collapsed,
+  that have at least 20 words (B.4). A judge's saved requests must contain no such paragraph
+  of another judge's output; an advocate's must contain none of another advocate's output.
+  Shared short lines, such as `## Doubt` or a verdict, are below the limit and never match.
+- G5 counts exactly 3 elements with `data-ruling`. Bench cells carry `data-bench="A"` (B, C)
+  and `data-agent`, never `data-ruling`.
+- G9 covers every string value in `charge_sheet.yaml` except the values of `id` keys (`F1`,
+  `Q1`, `E1`…), `schema_version` and the comments.
+
 ## K. Interview record (questions asked and their answers)
 
 Lesson 6: keep the questions alongside the answers.
@@ -454,7 +597,10 @@ Lesson 6: keep the questions alongside the answers.
 | UI? | "Creative UI/UX that doesn't look like AI" | 2026-12-21 |
 | Website or command line only (after lesson 4)? | "Build the website too and apply all the changes" | 2026-12-21 |
 | Protocol writer as code (A1), argument order (A2), defaults (A3), English (A4), form fields (A5), deadline (A7) | Delegated: "answer yourself according to what the lecturer wants". The agent decided each from the lessons (see FRAMING, Assumptions) | 2026-12-21 |
-| Which free model for Phase 3? | not yet answered | — |
+| Which free model for Phase 3? | not yet answered; the agent proposes one in Phase 3b, before any real run | — |
+| Phase 3a plan: a test interface in the spec, tests from the spec by a separate agent, tests marked expected-to-fail until the code exists? | "saved, start phase 3a", after the plan was shown | 2026-12-21 |
+| Where does the OpenRouter key go? | The human created `.env` and saved the key there; the agent never saw it | 2026-12-21 |
+| Which account owns the OpenRouter account? | The human's main personal Google account (the rule for every service); no credits, no payment method | 2026-12-21 |
 
 ## L. Change log
 
@@ -473,6 +619,14 @@ Lesson 6: keep the questions alongside the answers.
 | 0.2.0 | Removed the list of planned modules | Lesson 6: architectural guidance leaves file and function choices to the builder |
 | 0.3.0 | Pitfall 19: answer wrapped in a code block | Seen as a risk while writing the prompts, whose format templates are shown in code blocks |
 | 0.3.0 | Prompt file format (Appendix M): front matter, body, changelog; only the body is sent; the profile is verbatim in the body | Phase 2 found that "the body of the prompt file" was undefined: a changelog sent to the model would be noise and would change behaviour with every log entry |
+
+| 0.4.0 | Test interface (Appendix N); tests marked expected-to-fail until the code exists | Part 4 asks for tests before code by an agent that never sees the code; it needs fixed public names, and the suite must stay honest while the code is missing |
+| 0.4.0 | `run.json` schema (C.2), run status words (C.3), one raw file per attempt, agent-text marks and ruling headings in the protocol (C.1) | Gates G4, G5 and G7 could not be tested: the files they read had no exact shape |
+| 0.4.0 | OpenRouter facts from its docs (read 2026-12-21): usage is always included; the 429 for the daily quota is told apart by `free_model_daily_requests` in the key status; 404 and a 200 with an error body are handled; free means both prices `"0"` | Research for Phase 3a; Appendices D, E and F had placeholders "to be confirmed" |
+| 0.4.0 | The key may also be read from the local `.env`; form field names and the 409 for a sitting Tribunal (H.5) | The human keeps the key in `.env`; the tests need exact names |
+| 0.5.0 | Answers to the 29 questions of the independent test writer: exact line forms of the case file and messages (A.1); validity details (B.5); protocol details (C.1); `quota_checked`; `cached_tokens` null; cost cap reached mid-run, 60 s wait limit, 21 requests including retries, the repair message (E); pacing (F); form errors, 404, 500, interrupted runs, pre-flight stops, refresh (H.4.1); database values (H.6); G4 paragraphs, G5 marks, G9 scope (J); `clock` and `run_id`, request headers and body (N) | Part 4: tests before code exposed what the spec left open. Each answer picks the option that keeps failures visible and the quota safe (Part 1) |
+| 0.5.0 | `charge_sheet.yaml`: `allowed_sources` now quotes the pack's words exactly | The test writer found they were paraphrases, so G9 as written would fail on the real file. The Phase 1 fidelity check had not covered them |
+| 0.5.1 | Appendix A's table and A.1 now give the same words, "Answer in exactly this form"; the OpenRouter account owner added to K | The test writer's second report found the two spellings differ |
 
 ## M. Prompt file format
 
@@ -505,3 +659,97 @@ source: docs/case_pack.md, Asset 06
 - Judge bodies tell the judge to give only its own ruling, never to mention, predict or combine
   other judges' rulings. This keeps G5 from meeting a "combined verdict" inside a ruling.
 - Runs record each file's `version` and the SHA-256 of the whole file (gate G7).
+
+## N. Test interface
+
+The tests use only the public names below (Part 4). Everything else inside `src/tribunal/`
+is the builder's choice (Part 3). Every file is read and written as UTF-8.
+
+N.1 **Command line** (`tribunal.cli:app`, a Typer app, installed as the `tribunal` command).
+- `tribunal run [--config PATH] [--charge-sheet PATH] [--runs-dir PATH]`. The defaults are
+  `config/tribunal.yaml`, `specs/charge_sheet.yaml` and `runs/`, relative to the current
+  directory. It prints the run folder and exits 0 (complete), 1 (incomplete), 2 (aborted) or
+  3 (setup error), as in Appendix E. Without a key it exits 3 before any request.
+- All three commands treat the current directory as the repo root (`specs/`, `prompts/`), and
+  read the key from `OPENROUTER_API_KEY` or else from `./.env`. An empty key counts as missing.
+- `tribunal check RUN_DIR [--db PATH]`. It prints one line per gate, in order G1 to G9:
+  `G1 PASS` or `G1 FAIL: <reason>`. It exits 0 when all pass and 1 otherwise.
+- `tribunal serve [--port 8000]` binds to 127.0.0.1 only.
+
+N.2 **Running a case**
+```python
+from tribunal.core import run_case, RunResult
+from tribunal.errors import SetupError
+
+result: RunResult = run_case(
+    charge_sheet,          # a mapping in the shape of specs/charge_sheet.yaml
+    *,
+    repo_root: Path,       # specs/ and prompts/ are read from here
+    config_path: Path,     # Appendix G
+    runs_dir: Path,        # the run folder is created inside it
+    db_path: Path | None,  # None: no database is written
+    api_key: str,
+    transport: httpx.AsyncBaseTransport | None = None,      # None: the real network
+    sleep: Callable[[float], Awaitable[None]] | None = None, # None: asyncio.sleep
+    clock: Callable[[], float] | None = None,  # None: time.time (seconds since the epoch)
+    modified: bool = False,
+    run_id: str | None = None,  # None: made from the clock (Appendix C)
+)
+```
+- `run_case` is synchronous. `RunResult` has `status` (C.3, never `running`), `exit_code`
+  (as N.1), `run_dir` (`Path`, or `None` when it stopped before any chat request) and
+  `stop_reason` (`str` or `None`).
+- It raises `SetupError` for every setup error of Appendix E, before any chat request and
+  before any run folder exists.
+- Every wait (Appendix E retries, Appendix F pacing) goes through `sleep`, and every reading
+  of the time goes through `clock`, so tests can record the delays without waiting. A fake
+  `sleep` may move a fake `clock` forward.
+- The website passes `run_id` so that it can show the case page before the run ends.
+- Each chat request carries the key as `Authorization: Bearer <key>`, and its JSON body holds
+  `model`, `messages`, `temperature` and `max_tokens` from the configuration. With
+  `transport=None`, the client is an `httpx.AsyncClient` with its default transport.
+
+N.3 **Checking answers and the case file**
+- `tribunal.validate.validate_answer(kind, text) -> list[str]`, where `kind` is `"advocate"` or
+  `"judge"`. It returns the violations of Appendix B in plain words; an empty list means
+  valid. Only surrounding whitespace is trimmed. A missing `Guess:` is never a violation.
+- `tribunal.validate.count_words(text) -> int` counts words as in B.4.
+- `tribunal.casefile.render_case_file(charge_sheet) -> str` renders the case file of A.1.
+
+N.4 **Gates.** `tribunal.gates.check_run(run_dir, *, repo_root, db_path=None) -> list[GateResult]`
+returns exactly 9 results, G1 to G9 in order. A `GateResult` has `gate` (`"G1"`…`"G9"`),
+`passed` (`bool`) and `detail` (`str`). G6 compares the database only when `db_path` is given.
+G5 here reads `protocol.md` and `protocol.html`; the website tests check the case page.
+A broken case may be made by damaging, in one way, a good run produced with the fake LLM.
+
+N.5 **Website.** `tribunal.web.create_app(*, repo_root, config_path, runs_dir, db_path,
+api_key, transport=None, sleep=None, clock=None, run_in_background=True) -> FastAPI`.
+- With `run_in_background=False`, `POST /cases` finishes the run before it answers. Only
+  tests use this.
+- In HTML pages (the case page and `protocol.html`), each ruling sits in an element with
+  `data-ruling="A"`, `"B"` or `"C"`, and every piece of agent text in an element with
+  `data-agent="<role>"`. G5 uses these marks as it uses the comments of C.1.
+
+N.6 **The fake LLM.** The tests replace the network with `httpx.MockTransport`, which is part
+of httpx, so no library is added. The client calls only these endpoints, under
+`https://openrouter.ai/api/v1`:
+
+| Request | A good fake answer |
+|---|---|
+| `GET /models` | `{"data": [{"id": "<model>", "pricing": {"prompt": "0", "completion": "0"}}]}` |
+| `GET /key` | `{"data": {"free_model_daily_requests": {"used": 0, "limit": 50, "remaining": 50}}}` |
+| `POST /chat/completions` | `{"id": "gen-…", "model": "<model>", "choices": [{"message": {"role": "assistant", "content": "<answer>"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 2500, "completion_tokens": 600, "total_tokens": 3100, "cost": 0, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 0}}}` |
+| `GET /generation?id=…` | `{"data": {"id": "gen-…", "total_cost": 0, "tokens_prompt": 2500, "tokens_completion": 600, "native_tokens_reasoning": 0, "native_tokens_cached": 0}}` |
+
+- An error is `{"error": {"code": <status>, "message": "…"}}` with the same HTTP status.
+- A fake tells which role is calling from the role prompt, which is the last `system` message
+  (message 3 of Appendix A; for advocates, who have no message 2, it is the second message).
+  Its first line is the title of the prompt body, such as
+  `# Jon Snow: advocate for the defense` or `# Judge A — Duty and Right`.
+- A timeout is made by raising `httpx.TimeoutException` from the fake.
+
+N.7 **Before the code exists.** In Phase 3a the code is only placeholders that raise
+`NotImplementedError`. Each test module that needs the code starts with
+`pytestmark = pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="Phase 3a: written from the SPEC before the code")`.
+A test that fails for another reason, or passes, makes the suite fail. Phase 3b removes the
+mark module by module as each part is built: that is when a test starts to count.

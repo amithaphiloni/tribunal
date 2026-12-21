@@ -1,0 +1,1 @@
+Having weighed the four arguments, I find that Jon acted from a real fear of further burning after the bells [F2], but he gave Daenerys no trial and no warning [F6]. His act is understandable, yet it cannot be called right without some public process behind it, and the risk of civil war was great.

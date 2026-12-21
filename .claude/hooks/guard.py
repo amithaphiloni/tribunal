@@ -15,7 +15,10 @@ import sys
 from pathlib import PurePath
 
 SHELL_RULES = [
-    (r"\bgit\s+push\b[^|;&]*\s(--force\b|--force-with-lease\b|-f\b)", "force push rewrites shared history"),
+    (
+        r"\bgit\s+push\b[^|;&]*\s(--force\b|--force-with-lease\b|-f\b)",
+        "force push rewrites shared history",
+    ),
     (r"\bgit\s+rebase\b", "rebase rewrites history; the course forbids it"),
     (r"\bgit\s+reset\s+--hard\b", "reset --hard throws away work"),
     (r"\bgit\s+commit\b[^|;&]*--amend\b", "amend rewrites a commit; make a new commit instead"),
@@ -52,7 +55,10 @@ def main() -> int:
     if tool in FILE_TOOLS:
         path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         if is_secret_file(path):
-            print("Blocked by .claude/hooks/guard.py: secrets files (.env) are off-limits.", file=sys.stderr)
+            print(
+                "Blocked by .claude/hooks/guard.py: secrets files (.env) are off-limits.",
+                file=sys.stderr,
+            )
             return 2
 
     return 0

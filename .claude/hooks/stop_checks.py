@@ -26,12 +26,16 @@ def main() -> int:
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR", "."))
     if not (root / "pyproject.toml").exists():
         return 0
-    env = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}  # tests never use the key
+    # tests never use the key
+    env = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}
     for cmd in CHECKS:
         result = subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=env)
         if result.returncode != 0:
             tail = (result.stdout + result.stderr)[-3000:]
-            print(f"Check failed: {' '.join(cmd)}\n{tail}\nFix it before finishing.", file=sys.stderr)
+            print(
+                f"Check failed: {' '.join(cmd)}\n{tail}\nFix it before finishing.",
+                file=sys.stderr,
+            )
             return 2
     return 0
 
