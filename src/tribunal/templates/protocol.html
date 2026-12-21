@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protocol · {{ meta.case_id }} · {{ meta.run_id }}</title>
+<style>
+{{ css }}
+</style>
+</head>
+<body>
+<main class="record">
+  <header class="masthead">
+    <p class="docket">Case <span class="docket-no">{{ meta.case_id }}</span> · Run {{ meta.run_id }}</p>
+    <h1>Protocol of the Tribunal</h1>
+    <p class="question">{{ meta.question }}</p>
+    <dl class="particulars">
+      <div><dt>Status</dt><dd class="status status-{{ meta.status }}">{{ meta.status }}</dd></div>
+      {% if meta.stop_reason %}<div><dt>Stop reason</dt><dd>{{ meta.stop_reason }}</dd></div>{% endif %}
+      {% if meta.modified %}<div><dt>Charge sheet</dt><dd>modified from the official one</dd></div>{% endif %}
+      <div><dt>Opened</dt><dd>{{ meta.started_at }}</dd></div>
+    </dl>
+  </header>
+
+  {% if meta.status != "aborted" %}
+  <section class="bench" aria-labelledby="bench-title">
+    <h2 id="bench-title">The Bench</h2>
+    <table>
+      <thead>
+        <tr><th scope="col"><span class="visually-hidden">Row</span></th>
+        {% for j in judges %}<th scope="col"><span class="seat">{{ j.letter }}</span> {{ j.short }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for label in ["Verdict", "Main principle", "Doubt"] %}
+        <tr class="row-{{ loop.index }}">
+          <th scope="row">{{ label }}</th>
+          {% for j in judges %}
+          {% if j.sections %}
+          <td data-bench="{{ j.letter }}" data-agent="{{ j.role }}">{% if label == "Verdict" %}<span class="verdict">{{ j.sections["Verdict"] }}</span>{% else %}{{ j.sections[label] }}{% endif %}</td>
+          {% else %}
+          <td data-bench="{{ j.letter }}" class="failed">{% if label == "Verdict" %}{{ "No valid ruling" if sat else "No ruling" }}{% else %}&mdash;{% endif %}</td>
+          {% endif %}
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="rulings" aria-labelledby="rulings-title">
+    <h2 id="rulings-title">Rulings</h2>
+    <div class="columns">
+      {% for j in judges %}
+      <section class="ruling" data-ruling="{{ j.letter }}" aria-labelledby="ruling-{{ j.letter }}">
+        <h3 id="ruling-{{ j.letter }}"><span class="seat">{{ j.letter }}</span> {{ j.title }}</h3>
+        {% if j.output %}
+        <div class="agent-text" data-agent="{{ j.role }}">{{ j.output | agent_md }}</div>
+        {% else %}
+        <p class="failed">{{ j.no_ruling }}</p>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="arguments" aria-labelledby="arguments-title">
+    <h2 id="arguments-title">The Arguments Heard</h2>
+    <div class="facing">
+      {% for a in advocates %}
+      {% if a.output or meta.status != "aborted" %}
+      <article class="argument side-{{ a.side }}" aria-labelledby="arg-{{ a.role }}">
+        <h3 id="arg-{{ a.role }}">{{ a.name }} <span class="side">{{ a.side }}</span></h3>
+        {% if a.output %}
+        <div class="agent-text" data-agent="{{ a.role }}">{{ a.output | agent_md }}</div>
+        {% else %}
+        <p class="failed">{{ no_valid_argument }}</p>
+        {% endif %}
+      </article>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="ledger" aria-labelledby="ledger-title">
+    <h2 id="ledger-title">Ledger</h2>
+    <table>
+      <thead><tr><th scope="col">Role</th><th scope="col">Model</th><th scope="col">Prompt</th></tr></thead>
+      <tbody>
+        {% for r in roles %}<tr><td><code>{{ r.role }}</code></td><td><code>{{ r.model }}</code></td><td>{{ r.version }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <p class="totals">Tokens in {{ budget.totals.prompt_tokens }} · tokens out {{ budget.totals.completion_tokens }} · cost {{ budget.totals.cost_usd }} USD, as OpenRouter reported it. Per agent: <code>budget.json</code>.</p>
+  </section>
+
+  <footer class="closing"><p>{{ closing_note }}</p></footer>
+</main>
+</body>
+</html>

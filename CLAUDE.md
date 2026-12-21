@@ -47,10 +47,10 @@ CLAUDE.md                 this file
 .github/                  PR template = Merge-Readiness Pack; (Phase 4) workflows
 docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
 specs/                    charge_sheet.yaml, output_formats.yaml
-config/                   (Phase 3) tribunal.yaml: model per role, params, cost cap
+config/                   tribunal.yaml: model per role, params, cost cap (model chosen by the human)
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
 pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
-src/tribunal/             the code; public names = SPEC App. N (placeholders until Phase 3b/3c)
+src/tribunal/             the code; public names = SPEC App. N (web.py is a placeholder until 3c)
 tests/                    from the SPEC, fake LLM (tests/fakes.py); TRACEABILITY.md maps spec → tests
 runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen runs committed)
 data/tribunal.db          (Phase 3) local SQLite, git-ignored

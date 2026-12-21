@@ -45,6 +45,12 @@ select = ["F", "E", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 strict = true
 files = ["src"]
 
+# PyYAML ships no type hints. Its stub package (types-PyYAML) is not in SPEC Part 3,
+# so it is not added without the human's approval; until then yaml is typed as Any.
+[[tool.mypy.overrides]]
+module = ["yaml"]
+ignore_missing_imports = true
+
 [dependency-groups]
 dev = [
     "mypy>=2.5.0",

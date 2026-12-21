@@ -1,0 +1,14 @@
+schema_version: 1
+cost_cap_usd: 0.00   # 0 = free models only (Appendix F)
+defaults:            # used by every role unless overridden
+  model: null        # REQUIRED, chosen by the human: a free OpenRouter model ID
+  temperature: 0.7
+  max_tokens: 1500
+roles:               # per-role overrides (Phase 5)
+  jon: {}
+  tyrion: {}
+  daenerys: {}
+  grey_worm: {}
+  judge_a: {}
+  judge_b: {}
+  judge_c: {}

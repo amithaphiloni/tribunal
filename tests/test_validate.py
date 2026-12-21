@@ -8,11 +8,6 @@ from __future__ import annotations
 import pytest
 from support import GOOD, KIND, ROLES, answer, section
 
-pytestmark = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3a: written from the SPEC before the code",
-)
-
 
 def validate(kind: str, text: str) -> list[str]:
     from tribunal.validate import validate_answer
