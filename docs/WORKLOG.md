@@ -266,3 +266,115 @@ Nothing else: no facts from outside the pack and the HBO series.
 
 **Not yet verified:** how a real free model follows these prompts. That is checked by the
 first real run in Phase 3b, after the tests (3a) exist.
+
+**Review and approval.** The human approved the commits ("yes commit, push and give me the
+link to merge") and merged PR #2 as `69894f2`, then wrote "merged, start phase 3".
+
+## 2026-12-21: Phase 3a, tests from the spec before the code (fourth and fifth turns of the spiral)
+
+### Intent
+Write the whole test suite before any code, from the specification only, by an agent that never
+sees the code (SPEC Part 4, course lesson 8). The tests must be able to catch a wrong program
+later, and they must not cost any of the free quota.
+
+### Spec
+- SPEC Part 4: tests before code, written by a separate agent; a fake LLM; at least one test
+  turns red when something is broken on purpose.
+- The agent showed the human the plan for Phase 3a first (CLAUDE.md: plan before a task that
+  touches several files). The human answered "saved, start phase 3a".
+- **0.4.0, the fourth turn.** A test writer that may not see the code needs fixed public names.
+  So the spec got a **test interface** (Appendix N), exact file shapes (`run.json`, one raw file
+  per attempt, marks around agent text in the protocol) and the rule for tests that wait for
+  code (N.7).
+- **OpenRouter facts, from its documentation (read 2026-12-21) by a research agent:**
+  - usage and cost now come in every response without asking;
+  - free means both prices are `"0"`;
+  - the key status reports `free_model_daily_requests.remaining`.
+  
+  The docs do **not** say how to tell a daily 429 from a per-minute one, so the spec decides
+  with the key status. The docs also do not say whether failed requests count; the spec keeps
+  the safe assumption that they do. Both are confirmed with a real call in Phase 3b.
+- **0.5.0, the fifth turn.** The test writer reported **29 places** where the spec was silent
+  or unclear. Each was answered in the spec, picking the option that keeps failures visible and
+  the free quota safe (Part 1). Examples:
+  - every request counts toward the 21-request limit, retries included;
+  - which episodes exist (`[S3E10]` yes, `[S7E8]` no);
+  - what G4 calls a "paragraph";
+  - what happens to a run that was interrupted.
+  
+  `clock` and `run_id` joined the interface so that pacing and the website's case page can be
+  tested.
+- **A real data error found:** the two `allowed_sources` lines in `charge_sheet.yaml` were
+  paraphrases, not the pack's words, so gate G9 would have failed on the real file. My Phase 1
+  fidelity check had not covered them. Now they quote the pack (line 22).
+- **0.5.1:** one wording clash ("answer" vs "Answer in exactly this form") and the record that the
+  OpenRouter account belongs to the human's main Google account.
+
+### Context
+The test writer saw only `docs/SPEC.md`, `specs/*.yaml`, `prompts/`, `docs/case_pack.md`,
+`docs/FRAMING.md` and `pyproject.toml`. It was told never to open `src/` or `.env`, to make no
+network calls, to add no libraries and to leave out any expected value the spec does not fix.
+
+### Plan
+1. Spec first (0.4.0), then an empty Python project whose code is only placeholders.
+2. The test writer writes the suite and a map from the spec to the tests.
+3. Answer its questions in the spec (0.5.0), then have it update the tests.
+4. Verify, write this entry, stop for the human.
+
+### Execution
+- `pyproject.toml` with the libraries SPEC Part 3 approved (uv). ruff (with security rules),
+  mypy in strict mode, pytest with strict xfail.
+- `src/tribunal/`: 8 placeholder files that state the Appendix N names and raise
+  `NotImplementedError`.
+- ruff now checks the whole repo, so the Phase 1 hook scripts had long lines wrapped. Their
+  subprocess warnings are switched off for those two folders only, since they run fixed commands.
+- `tests/`:
+  - the fake OpenRouter, built on httpx's own `MockTransport`, so no library was added;
+  - 7 good and 16 bad sample answers;
+  - 8 test modules and `TRACEABILITY.md`, which maps every success criterion, pitfall, gate,
+    error row and page state to its tests.
+- Process note: the test writer made some edits through small helper scripts that it wrote with
+  shell heredocs. No test file was written by a heredoc, and nothing outside `tests/` changed.
+
+### Verification (commands and results)
+- `uv run pytest -q` → **171 passed, 321 xfailed, 0 failed, 0 errors**.
+  - The 171 need no code: prompt files, fidelity to the pack, and the fake itself.
+  - The 321 wait for the code and are expected to fail only with `NotImplementedError`.
+- `uv run ruff check .` → All checks passed. `uv run mypy src` → no issues in 8 source files.
+- **Independence:** the tests import only the 10 public names of Appendix N (checked with grep),
+  and exactly the 6 modules that need code carry the xfail mark.
+- **Deliberately broken case:** I changed "the agreed facts in the charge sheet" to "this charge
+  sheet" in `charge_sheet.yaml`, and **2 tests failed** (`2 failed, 132 passed`). Restoring the
+  file made all 134 pass.
+- **The tests were tested.** In its scratchpad, outside the repo, the test writer built a
+  throwaway reference program and ran every test against it: all passed. It then broke that
+  program on purpose, 16 ways in the first round and 33 in the second. Every break was caught
+  by the test written for that rule. Examples:
+  - costs added as floats;
+  - one judge seeing another's ruling;
+  - 4 attempts instead of 3;
+  - the request limit raised to 22;
+  - the key header dropped.
+- **Guard hook** pipe-tested again after the line wrapping: 13/13 as expected.
+- The one warning in pytest is Starlette's own deprecation notice, not a test problem.
+
+### Open for Phase 3b (from the test writer's second report)
+These details of code that does not exist yet are settled in the spec and in tests at the
+start of 3b:
+1. whether a failed request (no answer) appears in `budget.json`, and how G6 then compares
+   it with the database;
+2. whether a website run makes one `charge_sheets` row or two;
+3. an empty `OPENROUTER_API_KEY` next to a filled `.env`;
+4. what `calls.error` says for a timeout;
+5. what "the website starts" means;
+6. whether the case page has a Bench with `data-bench`;
+7. the 500 server error, which no test can trigger through Appendix N; it is left to review.
+
+### Audit trail: spec changes and why
+| # | Change | Why |
+|---|---|---|
+| 1 | 0.4.0: test interface (N), file shapes (C.1–C.3), xfail rule (N.7) | A test writer that never sees the code needs fixed names and shapes |
+| 2 | 0.4.0: OpenRouter facts (D, E, F) | Documentation research replaced three "to be confirmed" placeholders |
+| 3 | 0.5.0: 29 answers (A.1, B.5, C.1, E, F, H.4.1, H.6, J, N) | Tests before code exposed what the spec left open |
+| 4 | `allowed_sources` quotes the pack | They were paraphrases; G9 would have failed |
+| 5 | 0.5.1: one wording clash; account owner recorded | Second test report; the human's answer "my main account" |
