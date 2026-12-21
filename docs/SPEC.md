@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.5.0** (Phase 3a, fifth turn of the spiral: the test writer's questions
+Spec version **0.5.1** (Phase 3a, fifth turn of the spiral: the test writer's questions
 answered). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
@@ -196,7 +196,7 @@ Message order for every call (Part 3):
 | 1 | `system`: **the case file**, the same for all 7: the charge sheet rendered as Markdown (A.1) | ✓ | ✓ |
 | 2 | `user`: **the four arguments**, the same for all 3 judges, in fixed order (Jon, Daenerys, Tyrion, Grey Worm), each under `### Argument of <Name> (<side>)` | — | ✓ |
 | 3 | `system`: **the role prompt**, the *body* of `prompts/<kind>/<role>.md` (Appendix M), which starts with the required format | ✓ | ✓ |
-| 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "answer in exactly this form" | ✓ | ✓ |
+| 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "Answer in exactly this form" (A.1) | ✓ | ✓ |
 
 A.1 **Case-file rendering.** This is a deterministic rendering of `specs/charge_sheet.yaml`,
 in this order:
@@ -600,6 +600,7 @@ Lesson 6: keep the questions alongside the answers.
 | Which free model for Phase 3? | not yet answered; the agent proposes one in Phase 3b, before any real run | — |
 | Phase 3a plan: a test interface in the spec, tests from the spec by a separate agent, tests marked expected-to-fail until the code exists? | "saved, start phase 3a", after the plan was shown | 2026-12-21 |
 | Where does the OpenRouter key go? | The human created `.env` and saved the key there; the agent never saw it | 2026-12-21 |
+| Which account owns the OpenRouter account? | The human's main personal Google account (the rule for every service); no credits, no payment method | 2026-12-21 |
 
 ## L. Change log
 
@@ -625,6 +626,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.4.0 | The key may also be read from the local `.env`; form field names and the 409 for a sitting Tribunal (H.5) | The human keeps the key in `.env`; the tests need exact names |
 | 0.5.0 | Answers to the 29 questions of the independent test writer: exact line forms of the case file and messages (A.1); validity details (B.5); protocol details (C.1); `quota_checked`; `cached_tokens` null; cost cap reached mid-run, 60 s wait limit, 21 requests including retries, the repair message (E); pacing (F); form errors, 404, 500, interrupted runs, pre-flight stops, refresh (H.4.1); database values (H.6); G4 paragraphs, G5 marks, G9 scope (J); `clock` and `run_id`, request headers and body (N) | Part 4: tests before code exposed what the spec left open. Each answer picks the option that keeps failures visible and the quota safe (Part 1) |
 | 0.5.0 | `charge_sheet.yaml`: `allowed_sources` now quotes the pack's words exactly | The test writer found they were paraphrases, so G9 as written would fail on the real file. The Phase 1 fidelity check had not covered them |
+| 0.5.1 | Appendix A's table and A.1 now give the same words, "Answer in exactly this form"; the OpenRouter account owner added to K | The test writer's second report found the two spellings differ |
 
 ## M. Prompt file format
 
