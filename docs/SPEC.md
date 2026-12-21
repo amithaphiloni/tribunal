@@ -1,0 +1,470 @@
+# SPEC: Tribunal
+
+Spec version **0.2.0** (Phase 1, second turn of the spiral). The change log is
+Appendix L; the reasons are in docs/WORKLOG.md.
+
+**How to read this.** Parts 1–5 are the specification, in the five parts course
+lesson 6 asks for, written as prose with one decision per sentence. Appendices A–K are
+the exact formats those sentences refer to. Where the spec says MUST, a test or a gate
+checks it. The spec is the primary work product: when code and spec disagree, the
+spec is fixed first and the code is rebuilt from it.
+
+Sources: `docs/case_pack.md` (the pack, converted), `specs/charge_sheet.yaml`
+(case fields, facts F1–F8, open questions Q1–Q6, evidence rules E1–E5, allowed
+verdicts), and `specs/output_formats.yaml` (the 5 advocate and 5 judge sections).
+
+---
+
+## Part 1. The goal and its reason
+
+Build a Tribunal that takes one charge sheet, has four advocates argue it, and has
+three judges rule on it independently, then shows the three reasoned rulings side
+by side.
+
+The reason is to make reasoned disagreement visible. One blended answer hides it.
+
+When an unforeseen choice comes up, pick the option that keeps the three rulings
+more independent, more traceable to their facts and prompts, and more honest about
+failure, even if the result looks less complete.
+
+The standard of success is a protocol that a reader can trust. Every verdict on it
+was produced by its own judge from the same evidence. Every number on it came from
+the provider. Every failure on it is shown as a failure.
+
+## Part 2. Testable success criteria
+
+Each criterion is countable, and two readers cannot disagree on it.
+docs/FRAMING.md holds the project-level definition of done; these are the behaviour
+criteria that the code is built toward.
+
+1. A run makes exactly 7 successful agent calls: 4 advocates, then 3 judges. Retries
+   are recorded but never counted as extra agents.
+2. Every advocate answer has the 5 advocate sections in order, exactly 3 argument
+   points, each point citing at least one valid fact or episode, and a closing of 120
+   words or fewer.
+3. Every judge answer has the 5 judge sections in order. Its verdict is exactly
+   `JUSTIFIED` or `NOT JUSTIFIED`, and it gives at least 2 reasons, each citing at
+   least one valid fact or episode.
+4. No judge's recorded input contains any text produced by another judge.
+5. The protocol shows exactly 3 rulings, in the order A, B, C, and contains no combined,
+   majority, average or overall verdict anywhere outside the judges' own quoted text.
+6. A judge that never produces a valid verdict appears as "No valid ruling". It is
+   never shown as a verdict and never filled in by guessing.
+7. The budget lists tokens in, tokens out and cost per agent and in total, taken from
+   OpenRouter's responses. The per-agent figures sum exactly to the totals, and the
+   database holds the same figures.
+8. The protocol and the budget both record each role's model ID and prompt version,
+   and these match the prompt files.
+9. With the cost cap at 0, a paid model anywhere in the configuration stops the run
+   before its first call.
+10. On the website, submitting a charge sheet without a defendant, an act or a question
+    shows an error next to that field and stores nothing.
+11. On the website, a case page always shows its true state: deliberating, complete,
+    incomplete or stopped. It never shows a blank or a default verdict.
+12. Nothing the browser receives contains the API key.
+
+## Part 3. Architectural guidance
+
+There is one core that runs a case. It has two front doors: a command line for
+scripts and CI, and a small website for people. Neither front door contains Tribunal
+logic of its own.
+
+Models are reached only through one OpenRouter client. The key is read from the
+server's environment, and it never reaches the browser, a page, a log, a run file or
+the database.
+
+Every agent call builds its own fresh message list from the charge sheet, its own
+prompt file and, for judges, the four validated arguments. No conversation is shared
+between agents. The four advocates run in parallel, and the three judges run in
+parallel only after all four arguments are valid.
+
+Each message list puts the parts every agent shares first. For judges, the four
+arguments come next. The role's own prompt and the required format come last. This
+lets a provider reuse the repeated prefix, and it puts the format at the end, where
+attention is strongest. The role prompt states the format again at its start.
+
+The model is used only for arguing and judging. Plain code checks answers, stores
+them, adds up the budget and lays out the protocol.
+
+Each run writes its own folder of files, which is the evidence. A local SQLite
+database indexes the same runs for the website and must agree with the files.
+
+The website is rendered on the server and works without JavaScript. Pages that
+wait for a run refresh themselves.
+
+The stack is Python with uv, httpx, pydantic, PyYAML, Typer, FastAPI with Uvicorn,
+Jinja2 and markdown-it-py. The checks are pytest, ruff and mypy. The interior
+design (modules, files, functions) is left to the builder.
+
+## Part 4. The validation approach
+
+Tests are written from this specification before the code that they test. In Phase 3,
+a separate agent that is shown this spec and not the code writes the expected values.
+At least one test must turn red when the code is broken on purpose.
+
+A fake LLM replaces OpenRouter in every test. It is scripted with good answers and with
+the bad answers in Part 5. No test needs a key, a network connection or the free quota.
+
+The gates G1–G9 (Appendix J) run with `tribunal check <run folder>` on any run, real or
+fixture. Each gate has a committed broken fixture that it must catch.
+
+Five kinds of check cover five kinds of fault:
+- **Tests** check behaviour.
+- **mypy** checks types.
+- **ruff** checks risky patterns.
+- **Review** checks design and intent: a fresh reviewer on each pull request (`/code-review`), and the human last.
+- **Acceptance** checks the FRAMING definition of done, item by item, in the pull request description.
+
+The tools enforce the checks:
+- A Stop hook runs ruff, mypy and pytest before the agent may finish.
+- A pre-commit check refuses secrets.
+- From Phase 4, GitHub Actions runs every check on every pull request, and branch protection blocks the merge until they pass.
+- Only the human merges.
+
+Whether the judges reason *well* is a separate question from whether the code follows
+this spec. It is answered by the human reading real runs, and compared across models
+in Phase 5.
+
+## Part 5. Known pitfalls
+
+Each pitfall is written down once. Its handling is designed in, never left to chance.
+
+1. **A judge answers in prose, with no sections or no verdict.** The parser rejects
+   the answer. It goes back for a repair, and after 3 attempts it is recorded as "No
+   valid ruling" (Appendix E).
+2. **A near-miss verdict**, such as `**JUSTIFIED**`, `Justified.` or `JUSTIFIED, because…`.
+   It is invalid. Only surrounding whitespace is trimmed. It is repaired, never silently normalized.
+3. **Wrong section count or order, an extra heading, or a closing of 121 words.** It is
+   invalid, and the answer is repaired.
+4. **A point that cites nothing, or cites `[F9]` or `[S9E1]`.** It is invalid, because
+   citations are checked against the charge sheet and the episode range S1E1–S8E6.
+5. **An empty answer, `content: null`, or the answer placed only in a "reasoning"
+   field.** It is invalid. The raw response is saved, and the answer is repaired or recorded as a failure.
+6. **A timeout, a 5xx error or a per-minute 429.** The same request is retried at most twice,
+   with backoff.
+7. **The daily free quota is used up (429).** The run stops at once and is marked
+   "stopped: free quota used up". It is never retried, because retries also count against the quota.
+8. **The free model is unavailable**, or OpenRouter refuses free endpoints because of
+   the account's data-policy setting. The run stops with a message that tells the human what to change.
+9. **`usage.cost` is missing from a response.** The client reads it from OpenRouter's
+   generation record. If that also fails, the run fails, and no number is invented.
+10. **The charge sheet lacks its question**, or its defendant or act. The form or the CLI
+    rejects it before any call.
+11. **An agent writes "the tribunal finds" or "overall" inside its own ruling.** That is
+    quoted agent text, not a merge. The no-merge gate scans only the protocol's own
+    framing text, and it checks that each ruling sits in its own block.
+12. **Agent text contains HTML or script.** All agent text is escaped. Markdown is rendered
+    with raw HTML disabled.
+13. **Two runs at once** would double the quota use and mix up progress. The website runs
+    one case at a time and says so if the Tribunal is already sitting.
+14. **A run crashes halfway.** Files are written as each call finishes, the database
+    records the status, and the case page shows the run as incomplete, not as complete.
+15. **The key leaks into evidence.** Saved requests hold only the JSON body, never the headers.
+    The pre-commit check scans for key patterns.
+16. **Windows text encoding.** The pack uses curly quotes (’ “ ”), and Windows consoles
+    default to cp1252. Every file is read and written as UTF-8 explicitly.
+17. **Tests that copy the code.** Expected values come from this spec, never from running
+    the code. An agent may weaken a failing test to get green, so a changed assertion needs
+    a reason in the PR.
+18. **Prompt drift.** Changing a sentence changes behaviour. Every prompt change bumps its
+    version, which a path-scoped rule in `.claude/rules/` enforces, and runs record the version.
+
+---
+
+# Appendices (reference formats)
+
+## A. Roles and message order
+
+Roles: `jon`, `tyrion` (defense); `daenerys`, `grey_worm` (prosecution);
+`judge_a` (Duty and Right), `judge_b` (Harm and Liberty), `judge_c` (Power and Responsibility).
+
+Message order for every call (Part 3):
+
+| # | Message | Advocates | Judges |
+|---|---|---|---|
+| 1 | `system`: **the case file**, the same for all 7: the charge sheet rendered as Markdown (A.1) | ✓ | ✓ |
+| 2 | `user`: **the four arguments**, the same for all 3 judges, in fixed order (Jon, Daenerys, Tyrion, Grey Worm), each under `### Argument of <Name> (<side>)` | — | ✓ |
+| 3 | `system`: **the role prompt**, the body of `prompts/<kind>/<role>.md`, which starts with the required format | ✓ | ✓ |
+| 4 | `user`: **the task and the format**: the required sections from `output_formats.yaml`, with "answer in exactly this form" | ✓ | ✓ |
+
+A.1 **Case-file rendering.** This is a deterministic rendering of `specs/charge_sheet.yaml`,
+in this order:
+- the case fields;
+- `[F1]…[F8]`;
+- `[Q1] Urgency: …`;
+- the note to the judges;
+- `[E1]…[E5]`;
+- what is not allowed, and any leader exceptions;
+- the citation convention (B.3).
+
+Its SHA-256 is recorded in `run.json`.
+
+A.2 **A judge MUST NOT receive** any text produced by another judge. Gate G4 checks the
+saved requests.
+
+## B. Output formats
+
+Agents answer in Markdown with exactly the five `##` headings of their format, in order,
+and no other `##` heading.
+
+B.1 **Advocate**
+```markdown
+## Position
+<one sentence>
+## Argument
+1. <point> [F2][F4]
+2. <point> [F3]
+3. <point> [S8E5]
+## Strongest point against you
+<the point, stated fairly, then the answer>
+## Doubt
+<one unclear fact or one "what if">
+## Closing
+<120 words or fewer>
+```
+
+B.2 **Judge**
+```markdown
+## Verdict
+JUSTIFIED
+## Main principle
+<the principle from the profile that matters most>
+## Reasons
+1. <reason> [F2][F6]
+2. <reason> [F5]
+## Strongest objection
+<the objection, then the answer>
+## Doubt
+<the assumption that would most likely flip the verdict>
+```
+
+B.3 **Citations and guesses.**
+- `[F1]`–`[F8]`: an agreed fact.
+- `[S<season>E<episode>]`: an HBO episode, S1E1 to S8E6.
+- `Guess:` starts any prediction or "what if" (rule E2). It is checked only as a warning.
+
+B.4 **Word count.** Words are whitespace-separated tokens containing at least one letter or
+digit. Citation tags count as words.
+
+## C. Run folder and protocol format
+
+```
+runs/<run_id>/            run_id = UTC start time, YYYY-MM-DDTHH-MM-SSZ (no colons)
+  protocol.md             the protocol (C.1)
+  protocol.html           the same, as a printable page (Appendix I)
+  budget.json             Appendix D
+  run.json                status, timestamps, charge-sheet hash and "modified" flag, per-role
+                          model and parameters, prompt version and file hash, argument order, attempts
+  raw/<role>.request.json     JSON body of each attempt (never headers)
+  raw/<role>.response.json    OpenRouter response of each attempt
+  raw/<role>.md               final accepted output
+```
+
+C.1 **`protocol.md`** has these parts, in order:
+1. **Header:** case ID, question, run ID, status, and a table of role, model ID and prompt version.
+2. **The Bench:** a table with columns A, B and C, and rows Verdict, Main principle and Doubt. There is no fourth column, no total and no count.
+3. **Rulings:** each judge's full ruling in its own block.
+4. **The Arguments Heard:** the 4 advocate outputs, verbatim.
+5. **Budget:** the totals, with a pointer to `budget.json`.
+6. **The fixed closing note:** *"The three rulings are independent and are not combined into one answer."*
+
+The protocol's own text never contains the words majority, tally, average, consensus,
+overall, final verdict, or "the tribunal finds" (G5).
+
+## D. Budget format (`budget.json`)
+
+```json
+{
+  "schema_version": 1,
+  "run_id": "2026-12-21T14-03-22Z",
+  "status": "complete",
+  "currency": "USD",
+  "source": "openrouter",
+  "cost_cap_usd": 0.00,
+  "agents": [
+    {
+      "role": "judge_a", "kind": "judge", "model": "<id from config>", "prompt_version": "1.0.0",
+      "attempts": [
+        {"attempt": 1, "generation_id": "gen-…", "prompt_tokens": 2510, "completion_tokens": 640,
+         "reasoning_tokens": 0, "cached_tokens": 0, "cost_usd": 0, "latency_ms": 4120, "valid": true}
+      ],
+      "prompt_tokens": 2510, "completion_tokens": 640, "total_tokens": 3150, "cost_usd": 0
+    }
+  ],
+  "totals": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": 0}
+}
+```
+- Each request sends `"usage": {"include": true}`, and tokens and cost come from the
+  response's `usage`. The fallback is `GET /api/v1/generation?id=…`. Nothing is estimated.
+  *(This behaviour is to be confirmed with a real call in Phase 3.)*
+- `cached_tokens` is recorded only if OpenRouter reports it.
+- On free models, cost is expected to be 0. It is still read and recorded, as proof that the run was free.
+- Failed attempts are included. JSON is parsed with `Decimal`, so the sums are exact.
+- As a sanity check, the course estimates about 17,000 tokens for a full case, mostly in the judges.
+
+## E. Error handling
+
+| Failure | Action |
+|---|---|
+| Missing key, bad config, unknown role, model not set | stop before any call; exit 3 |
+| HTTP 401 / 402 | stop; exit 3; never retry |
+| HTTP 429 caused by the **daily** free quota | stop at once, never retry; status `aborted`; exit 2 |
+| HTTP 408, a per-minute 429, 5xx, or a timeout | retry the same request at most 2 times (5 s, then 20 s, honouring `Retry-After`) |
+| The answer fails parsing or a rule in Appendix B | **repair retry**: the same messages, plus the invalid answer and the list of violations, asking for a full corrected answer. At most 3 attempts in all |
+| An advocate is still invalid after 3 attempts | no judge stage; files and database written; status `incomplete`; exit 1 |
+| A judge is still invalid after 3 attempts | the other rulings are kept; that column shows **"No valid ruling (failed after 3 attempts)"**; status `incomplete`; exit 1 |
+
+A repair shows an agent only its own earlier answer, so isolation holds.
+At most 21 requests are made per run (7 roles × 3 attempts); that is the hard call limit.
+
+## F. Cost cap and free quota
+
+- `cost_cap_usd` defaults to **0.00**, which means free models only. Raising it is a human
+  decision, recorded in WORKLOG.
+- **Pre-flight:** every role's model price is read from `GET /api/v1/models`. With a cap of 0,
+  any price above 0 stops the run before the first call (exit 2). With a cap above 0, a
+  worst-case bound is used:
+  - the prompt characters ÷ 3, rounded up, times the prompt price;
+  - plus `max_tokens` × the completion price × 3 attempts.
+
+  The bound decides only whether the run continues, and it is never written into the budget.
+- **During the run:** the reported cost is added after each call. Above the cap, no new call starts.
+- **Free quota:** about 50 requests a day and 20 a minute, and failed requests count too
+  (OpenRouter FAQ, read 2026-12-21). The client:
+  - runs at most 4 calls at once and at most 15 a minute;
+  - reads the key status (`GET /api/v1/key`) before a run, and stops when fewer than 7
+    requests remain. *(The field is to be confirmed in Phase 3.)*
+- Tests and CI never call OpenRouter, and CI has no key.
+
+## G. Model configuration (`config/tribunal.yaml`)
+
+```yaml
+schema_version: 1
+cost_cap_usd: 0.00   # 0 = free models only (Appendix F)
+defaults:            # used by every role unless overridden
+  model: null        # REQUIRED, chosen by the human: a free OpenRouter model ID
+  temperature: 0.7
+  max_tokens: 1500
+roles:               # per-role overrides (Phase 5)
+  jon: {}
+  tyrion: {}
+  daenerys: {}
+  grey_worm: {}
+  judge_a: {}
+  judge_b: {}
+  judge_c: {}
+```
+Model IDs live only here, and a test checks that none appears in the code. The resolved
+model and parameters are recorded per role in `run.json`, `budget.json` and the protocol.
+
+## H. The website and the database
+
+**Interface specification (lesson 5).** This covers the flow, the hierarchy, the interaction
+and the feedback. Colours and pixels are left to the build and judged by the human (Appendix I).
+
+H.1 **User flow.**
+1. The home page shows the charge-sheet form and the docket of past cases.
+2. The user checks or edits the defendant, the act and the question, then presses *Convene the Tribunal*.
+3. **If a field is empty**, the form comes back with the error beside that field, and nothing is stored.
+4. **If the Tribunal is already sitting**, the form says so and offers a link to the running case.
+5. Otherwise the user lands on the case page. It says *The Tribunal is deliberating* and shows which
+   agents have finished (for example "Advocates 3 of 4 · Judges 0 of 3"). It refreshes itself every 5 seconds.
+6. **When the run ends**, the page shows the result.
+7. **If the run stops** because the quota is used up or a model is unavailable, the page says so plainly,
+   tells the user what to do, and shows no verdicts.
+
+H.2 **Information hierarchy on the case page.**
+1. The question.
+2. **The three verdicts together, side by side, in A, B, C order**, each with its judge's name and main principle.
+3. Each judge's reasons, strongest objection and doubt.
+4. The four arguments heard, with the defense and the prosecution facing each other.
+5. The ledger: tokens and cost per agent and in total, with models and prompt versions.
+6. Downloads: `protocol.md` and `budget.json`.
+
+There is no combined verdict and no count anywhere.
+
+H.3 **Interaction model.** The only interaction is one form and one button. There are no settings,
+no model picker, no chat and no editing of facts. Past cases are plain links.
+
+H.4 **Feedback states.** Every state has its own wording:
+- **empty docket:** "No cases yet";
+- **deliberating:** progress by agent;
+- **complete;**
+- **incomplete:** the failed column says "No valid ruling", with the reason;
+- **stopped:** the cause, and what to do;
+- **server error:** "Something went wrong; nothing was recorded as a verdict".
+
+A failure must look like a failure, never like a verdict.
+
+H.5 **Routes.** The server binds to 127.0.0.1 only.
+| Route | Does |
+|---|---|
+| `GET /` | the form, prefilled from the official charge sheet, plus the docket and a note that a case uses 7–21 of the ~50 free daily requests |
+| `POST /cases` | validates the form. If it is invalid, re-shows the form (422) and stores nothing. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
+| `GET /cases/{id}` | the case page in its current state |
+| `GET /cases/{id}/protocol.md`, `/budget.json` | the run's files |
+
+H.6 **Database** (`data/tribunal.db`, SQLite, ignored by Git). Relational tables are used
+because a case, its run and its calls are linked and must change together, all or nothing.
+SQLite is free, needs no server and is built into Python.
+| Table | Columns |
+|---|---|
+| `charge_sheets` | id, created_at, defendant, act, question, modified (bool), sha256 |
+| `runs` | id (run_id), charge_sheet_id, status, started_at, finished_at, run_dir, stop_reason |
+| `calls` | id, run_id, role, kind, attempt, model, prompt_version, generation_id, prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, cost_usd (decimal text), latency_ms, valid, verdict (judges only), error, created_at |
+
+The run folder stays the evidence. The database must agree with it (gate G6).
+
+## I. Visual direction (intent, not pixels)
+
+The page should read as **a court record, not a chatbot**. That means paper and ink, a serif
+for reading, and three equal columns for the bench. Both verdicts are set in the same neutral
+style, so no colour suggests which ruling is right. The page avoids the familiar AI look of
+gradients, glowing cards and emoji. It must stay readable on a phone, meet AA contrast, be
+usable from the keyboard, and print cleanly. The exact styling is built in Phase 3 and judged
+by the human against this paragraph.
+
+## J. Verification gates
+
+| Gate | Checks |
+|---|---|
+| G1 verdict | each judge verdict is exactly `JUSTIFIED` or `NOT JUSTIFIED` |
+| G2 sections | 5 required sections per advocate and per judge, in order, non-empty, no extras |
+| G3 closing | each advocate closing is ≤ 120 words (B.4) |
+| G4 isolation | no judge's saved request contains another judge's output (checked by paragraph match); no advocate's request contains another advocate's output |
+| G5 no-merge | the protocol (md and html) and the case page hold exactly 3 ruling blocks; the forbidden phrases (C.1) do not appear outside the agents' quoted blocks |
+| G6 budget | attempts sum to agents, agents sum to totals, exactly; the database matches `budget.json` |
+| G7 versions | prompt versions and file hashes in `run.json`, `budget.json` and `protocol.md` match `prompts/` |
+| G8 citations | every argument point and reason cites a valid `[F#]`/`[S#E#]`; `Guess:` heuristics only warn |
+| G9 fidelity | every text in `charge_sheet.yaml` and every `instruction` in `output_formats.yaml` appears verbatim, case-sensitive, in `docs/case_pack.md` (after collapsing whitespace and removing `*`, `>`, `\|`) |
+
+## K. Interview record (questions asked and their answers)
+
+Lesson 6: keep the questions alongside the answers.
+| Question | Answer (by the human) | Date |
+|---|---|---|
+| Approve the stack? | Yes | 2026-12-21 |
+| Install pandoc for the conversion? | Yes | 2026-12-21 |
+| One branch and PR per phase? | Yes | 2026-12-21 |
+| Commit run outputs? | Yes, chosen runs as evidence | 2026-12-21 |
+| Cost cap? | First $1. Then "this project is for free": $0, free models only | 2026-12-21 |
+| UI? | "Creative UI/UX that doesn't look like AI" | 2026-12-21 |
+| Website or command line only (after lesson 4)? | "Build the website too and apply all the changes" | 2026-12-21 |
+| Protocol writer as code (A1), argument order (A2), defaults (A3), English (A4), form fields (A5), deadline (A7) | Delegated: "answer yourself according to what the lecturer wants". The agent decided each from the lessons (see FRAMING, Assumptions) | 2026-12-21 |
+| Which free model for Phase 3? | not yet answered | — |
+
+## L. Change log
+
+| Version | Change | Why |
+|---|---|---|
+| 0.1.0 | First version: architecture, schemas, formats, error handling, cost cap | Phase 1 |
+| 0.1.0 | Static `protocol.html`; `jinja2` and `markdown-it-py` | The human asked for a distinctive UI |
+| 0.1.0 | Citation tags and gate G8; `output_formats.yaml`; gate G9 | Make "backed by facts" and fidelity to the pack checkable |
+| 0.1.0 | Cost cap 1.00 → 0.00 (free only); quota guard; fewer retries | The human: the project must cost nothing |
+| 0.2.0 | Restructured into the five parts plus appendices | Lesson 6: spec in five parts, prose, one decision per sentence |
+| 0.2.0 | Added the website, SQLite database, routes and feedback states (H); FastAPI, Uvicorn, python-multipart | Lesson 4 builds the Tribunal as a web app; lesson 5 specifies its interface; the human chose to build it |
+| 0.2.0 | UI section rewritten at the right altitude (H.1–H.4); visual detail reduced to intent (I) | Lesson 5: "do not descend into colours and pixels" |
+| 0.2.0 | Known pitfalls (Part 5), including the "judge who never gives a verdict" | Lessons 6 and 8 |
+| 0.2.0 | Message order: shared prefix first, format at the start and the end | Lesson 5 (prompt caching) and lesson 7 ("lost in the middle") |
+| 0.2.0 | Tests from the spec before code; ruff, mypy, Stop hook, branch protection, human-only merge | Lesson 8 |
+| 0.2.0 | Removed the list of planned modules | Lesson 6: architectural guidance leaves file and function choices to the builder |
