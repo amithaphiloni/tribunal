@@ -173,3 +173,96 @@ yourself according to what the lecturer wants") and approved the commits. The ag
 A1–A5 and A7 from the lessons, with each decision and its source written in FRAMING
 (Assumptions) and SPEC Appendix K. A6 stays open until a real run. Then the agent committed
 on `phase-1-spec`, pushed, and opened a pull request; the human merges it.
+
+**After the pull request was opened.** The agent changed one repository setting: only merge
+commits are now allowed, and squash and rebase merges are switched off. Why: the course says
+"never squash or rewrite history", and the setting makes that rule enforced rather than only
+advised. Checked with `gh api repos/amithaphiloni/tribunal`: `allow_merge_commit: true`,
+`allow_squash_merge: false`, `allow_rebase_merge: false`. The human merged PR #1 on 2026-12-21
+as merge commit `e0f63b2` and wrote "merged, start phase 2".
+
+## 2026-12-21: Phase 2, the seven agent prompts (third turn of the spiral)
+
+### Intent
+Write the seven role prompts (four advocates, three judges) so that each agent gets its own
+profile from the case pack, word for word, plus clear instructions on the answer format. The
+judges must say that they apply principles from the books and are not Kant, Mill or Arendt.
+
+### Spec
+- The course prompt, Phase 2: one file per role, a version (`1.0.0`) and a changelog, and any
+  change bumps the version.
+- SPEC Appendix A said the role prompt is "the body of the prompt file", but nothing defined
+  what the body was. **This was a gap, so the spec changed first** (SPEC 0.3.0, new
+  Appendix M): front matter (id, kind, name, side, version, source), a body that is the only part
+  sent to the model, and a changelog that is never sent. Runs record each file's version and
+  SHA-256, which gate G7 checks.
+- SPEC 0.3.0 also adds pitfall 19: an answer wrapped in a code block is invalid and goes to a
+  repair, never silent stripping, because the prompts show the format inside a code block.
+- `.claude/rules/prompts.md` (loads when `prompts/**` is touched): version bumps, verbatim
+  profile, format at the start and the end, judges are not the thinker.
+
+### Context
+`docs/case_pack.md` Assets 02–08 (the profiles), the rules for using evidence (E1–E5), the
+charge-sheet question, `specs/output_formats.yaml`, SPEC Parts 2 and 5 and Appendices A, B and M.
+Nothing else: no facts from outside the pack and the HBO series.
+
+### Plan
+1. Change the SPEC first (Appendix M, pitfall 19, change log).
+2. Generate the files with a small one-off builder script (kept outside the repo), not by hand,
+   so the profile text is copied, never retyped, and all four advocates (and all three judges)
+   get the same hand-written instructions. Same words for every side means no side is favoured.
+3. Check them with a separate script that does not share code with the builder.
+4. Ask an independent reviewer agent to look for bias, facts beyond the pack, unclear format
+   instructions and conflicts with judge isolation.
+5. Fix what holds up, check again, then stop for the human.
+
+### Execution
+- Each file holds: front matter; the five-section format first; "Who you are"; the profile,
+  verbatim; "How to use your profile" (evidence, rules E1–E5, `Guess:`, Must admit, Blind
+  spots, Must not, tone, or for judges: think before you rule, main principle, strongest
+  objection, doubt, "You rule alone", the exact verdict line); a five-item checklist; the format
+  again at the end; the changelog.
+- The format templates use described placeholders (`<point, backed by facts, with citations
+  such as [F3] or [S8E5]>`) instead of `[F#]`, so a model has nothing literal to copy.
+- Body sizes: about 1,020–1,080 words for advocates and about 1,180 for judges.
+
+### Verification (commands and results)
+- **Prompt check** (`check_prompts.py`, independent of the builder): front matter, semver,
+  source, changelog, every profile line verbatim, two format blocks whose headings match
+  `specs/output_formats.yaml`, the format before the profile and at the end, the judges'
+  not-the-thinker and rule-alone statements, episode tags no later than S8E6. Result:
+  **240 checks, 0 failures**.
+- **Deliberately broken copy:** in a copy of the repo, one profile word was changed (Tyrion's
+  "He betrayed Varys" to "He helped Varys") and Judge B's "You are not Mill" to "You are Mill".
+  Result: **240 checks, 2 failures**, both named, exit code 1.
+- **Independent review** (a separate agent that had not written the prompts) found no blocking
+  defect and **no asymmetry** between sides or between judges. It raised 12 points. All were
+  checked against the pack and the SPEC; 11 were fixed and 1 needed no change:
+
+| # | Finding | Decision |
+|---|---|---|
+| 1 | The ban on novels and similar sources ignored the pack's "the exercise leader may allow any of these" | Fixed: "unless the case file lists a leader exception" |
+| 2 | Half of the charge-sheet question was missing ("what he could sensibly expect to happen next", pack line 63) | Fixed: the full question in all 7 files |
+| 3 | "Answer now in exactly this form" before a code block invites a code block (pitfall 19) | Fixed: "put your own text in place of each placeholder, and leave out the two fence lines" |
+| 4 | Advocates were told to put all Must admit points in one section | Fixed: concede them wherever they fit; that section still states one point |
+| 5 | Did not say citation tags count toward the 120-word closing (SPEC B.4) | Fixed: "citation tags included … aim for about 100" |
+| 6 | Judges were not pointed to rules E3 and E4 | Fixed: one identical line for all 3 judges, and E4 added for advocates |
+| 7 | "Factual assumption" narrowed the pack's "assumption" | Fixed: "factual" removed |
+| 8 | "Say so" had no section, which invites an extra heading | Fixed: "say so in Main principle or Doubt" |
+| 9 | `Guess:` clashed with the Doubt section, which is a "what if" by nature | Fixed: Doubt needs no prefix |
+| 10 | Advocates' verdict wording was odd | Fixed: "never state their verdict as if it were already decided" |
+| 11 | Judges were told a different argument order than SPEC A uses; also, what if an advocate failed | Order fixed. No change for failures: SPEC Appendix E runs no judge stage when an advocate fails, so judges always get four |
+| 12 | "Final verdict" could be read as the judge's own | Fixed: "never a verdict for the Tribunal as a whole" |
+
+  After the fixes: regenerated, **240 checks, 0 failures**; broken copy still **2 failures,
+  exit 1**. The files were never committed before these fixes, so they stay at version 1.0.0.
+
+### Audit trail: spec changes and why
+| # | Change | Why |
+|---|---|---|
+| 1 | SPEC 0.3.0, Appendix M: prompt file format | "The body of the prompt file" was used but never defined |
+| 2 | SPEC pitfall 19: an answer in a code block is invalid and is repaired | The prompts show the format inside a code block; a model may copy it |
+| 3 | CLAUDE.md repo map: prompts described by their real format | The map must match the repo |
+
+**Not yet verified:** how a real free model follows these prompts. That is checked by the
+first real run in Phase 3b, after the tests (3a) exist.
