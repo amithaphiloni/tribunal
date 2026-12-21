@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeOpenRouter, http_error
+from fakes import FakeOpenRouter, http_error, timeout
 from support import (
     FORBIDDEN,
     GOOD,
@@ -21,6 +21,7 @@ from support import (
     check,
     copy_repo,
     db_execute,
+    db_query,
     edit_json,
     gate_map,
     read_text,
@@ -336,6 +337,26 @@ def test_g6_catches_a_database_that_disagrees_with_the_budget(tmp_path: Path) ->
     db_execute(db, "UPDATE calls SET prompt_tokens = prompt_tokens + 1 WHERE role = ?",
                ("judge_b",))
     assert_fails(check(run_dir, db_path=db), "G6")
+
+
+@pytest.mark.parametrize("failure", ["retried_503", "retried_timeout", "stopped_404"])
+def test_g6_compares_only_calls_rows_with_a_generation_id(tmp_path: Path, failure: str) -> None:
+    # H.6 and J (0.6.0): requests without an answer have calls rows but no budget entry;
+    # G6 compares budget.json with the rows that have a generation_id, so it passes.
+    fake = FakeOpenRouter()
+    if failure == "retried_503":
+        fake.script("daenerys", http_error(503))
+    elif failure == "retried_timeout":
+        fake.script("judge_a", timeout())
+    else:
+        fake.script("judge_c", http_error(404))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == ("aborted" if failure == "stopped_404" else "complete")
+    db = tmp_path / "tribunal.db"
+    no_answer = db_query(db, "SELECT * FROM calls WHERE generation_id IS NULL")
+    assert len(no_answer) == 1
+    results = gate_map(check(Path(result.run_dir), db_path=db))
+    assert results["G6"].passed is True, results["G6"].detail
 
 
 def test_g6_ignores_the_database_when_no_path_is_given(tmp_path: Path) -> None:
