@@ -110,9 +110,11 @@ note_to_judges: >-
   moment, based on these facts?
 
 evidence:
+  # Verbatim from the pack ("Use only two sources of facts: ..."); the episode
+  # limit is in case.source.
   allowed_sources:
-    - The agreed facts in this charge sheet
-    - What happens in the HBO TV series, up to and including Season 8, Episode 6
+    - the agreed facts in the charge sheet
+    - what happens in the HBO TV series
   rules:
     - id: E1
       text: >-
