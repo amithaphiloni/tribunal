@@ -48,7 +48,7 @@ CLAUDE.md                 this file
 docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/                   (Phase 3) tribunal.yaml: model per role, params, cost cap
-prompts/                  (Phase 2) advocates/*.md, judges/*.md, versioned
+prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
 src/  tests/              (Phase 3) core, CLI, website; tests with a fake LLM
 runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen runs committed)
 data/tribunal.db          (Phase 3) local SQLite, git-ignored
