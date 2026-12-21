@@ -1,6 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.4.0** (Phase 3a, fourth turn of the spiral). The change log is
+Spec version **0.5.0** (Phase 3a, fifth turn of the spiral: the test writer's questions
+answered). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -207,7 +208,19 @@ in this order:
 - what is not allowed, and any leader exceptions;
 - the citation convention (B.3).
 
-Its SHA-256 is recorded in `run.json`.
+Each fact, rule and question is one line that starts with its tag: `[F1] <text>`,
+`[E1] <text>`, and `[Q1] Urgency: <text>` (the question's name, a colon, its text). A leader
+exception is an entry `{source, allowed_by, date}` in `evidence.leader_exceptions`, rendered
+as `- <source> (allowed by <allowed_by>, <date>)`; with none, the case file says "Leader
+exceptions: none". The citation convention names `[F1]`–`[F8]`, the range `S1E1` to `S8E6`,
+and `Guess:`. Message 1 is exactly this rendering. The SHA-256 of its UTF-8 bytes is the
+`case_file_sha256` of `run.json` and the `sha256` of the database's `charge_sheets` row.
+
+The title of each argument in message 2 uses the `name` from the prompt's front matter:
+`### Argument of Jon Snow (defense)`, `### Argument of Daenerys Targaryen (prosecution)`,
+`### Argument of Tyrion Lannister (defense)`, `### Argument of Grey Worm (prosecution)`.
+Message 4 lists the `## <heading>` lines of the role's format in order and contains the
+words "Answer in exactly this form".
 
 A.2 **A judge MUST NOT receive** any text produced by another judge. Gate G4 checks the
 saved requests.
@@ -256,6 +269,16 @@ B.3 **Citations and guesses.**
 B.4 **Word count.** Words are whitespace-separated tokens containing at least one letter or
 digit. Citation tags count as words.
 
+B.5 **Validity details.**
+- The answer must start with its first heading. Any text before it makes the answer invalid.
+- Blank lines between a heading and its content are allowed. Each section's content is
+  trimmed of surrounding whitespace, so a verdict line with spaces around it is valid.
+- Every citation tag anywhere in the answer must be valid. One invalid tag, such as `[F9]`,
+  makes the answer invalid, even next to a valid one.
+- A valid episode exists in the series: Seasons 1–6 have Episodes 1–10, Season 7 has
+  Episodes 1–7, and Season 8 has Episodes 1–6. So `[S3E10]` is valid, and `[S7E8]`,
+  `[S8E7]` and `[S9E1]` are not.
+
 ## C. Run folder and protocol format
 
 ```
@@ -288,6 +311,14 @@ block, with the text "No valid ruling (failed after 3 attempts)" outside any mar
 A run that was aborted has no Bench and no Rulings: the header gives the stop reason, then
 any arguments already heard.
 
+Details of C.1:
+- The `Role` column holds the role ID as written in Appendix A, such as `judge_a`.
+- The Bench's row labels are exactly `Verdict`, `Main principle` and `Doubt`. For a judge with
+  no valid ruling, its Verdict cell says "No valid ruling".
+- The arguments appear in the argument order of `run.json` (Jon, Daenerys, Tyrion, Grey
+  Worm), each byte for byte inside its marks, its own `##` headings included.
+- The fixed closing note is the last text of the protocol.
+
 The protocol's own text never contains the words majority, tally, average, consensus,
 overall, final verdict, or "the tribunal finds" (G5). G5 removes the marked agent text,
 checks the rest for these words (ignoring case), and counts exactly 3 ruling blocks
@@ -306,6 +337,7 @@ C.2 **`run.json`**
   "case_file_sha256": "<SHA-256 of the case file, A.1>",
   "modified": false,
   "argument_order": ["jon", "daenerys", "tyrion", "grey_worm"],
+  "quota_checked": true,
   "roles": {
     "judge_a": {
       "kind": "judge", "model": "<id from config>", "temperature": 0.7, "max_tokens": 1500,
@@ -355,7 +387,8 @@ used in `run.json`, `budget.json` and the database. The website shows `running` 
   *(Both are confirmed with a real call in Phase 3b.)*
 - The agents are listed in the order of Appendix A. Each agent's attempts are the attempts
   of C (one per answer), in order.
-- `cached_tokens` is recorded only if OpenRouter reports it.
+- `cached_tokens` is recorded only if OpenRouter reports it; otherwise it is `null`, in the
+  budget and in the database.
 - On free models, cost is expected to be 0. It is still read and recorded, as proof that the run was free.
 - Failed attempts are included. JSON is parsed with `Decimal`, so the sums are exact.
 - As a sanity check, the course estimates about 17,000 tokens for a full case, mostly in the judges.
@@ -369,7 +402,8 @@ used in `run.json`, `budget.json` and the database. The website shows `running` 
 | HTTP 401 / 402 | stop; never retry; status `aborted`; exit 3 |
 | HTTP 404 on a chat request (the model does not exist, or no endpoint matches the account's data-policy setting) | stop; never retry; status `aborted`; exit 2; the stop reason tells the human to check the model ID and the OpenRouter privacy settings |
 | HTTP 429 | the client reads `GET /api/v1/key`. If `free_model_daily_requests.remaining` is 0, or the key status cannot be read, it is the **daily** quota: stop at once, never retry; status `aborted`, stop reason "stopped: free quota used up"; exit 2. Otherwise it is the per-minute limit (next row) |
-| HTTP 408, a per-minute 429, 500, 502, 503, 504, or a timeout | retry the same request at most 2 times. Wait for `Retry-After` if given, else until `X-RateLimit-Reset` (at most 60 s), else 5 s, then 20 s. Still failing: status `aborted`; exit 2 |
+| HTTP 408, a per-minute 429, 500, 502, 503, 504, or a timeout | retry the same request at most 2 times. Wait for `Retry-After` (seconds) if given, else until `X-RateLimit-Reset` (milliseconds since the Unix epoch, OpenRouter docs), else 5 s, then 20 s. No wait is longer than 60 s. Still failing: status `aborted`; exit 2 |
+| The reported cost so far is above `cost_cap_usd` | no new chat request starts; calls already running finish; status `aborted`, stop reason "stopped: cost cap reached"; exit 2 |
 | A 200 response whose body holds an `error` object | handled as the HTTP status in `error.code` |
 | `usage.cost` is missing and `GET /api/v1/generation` also fails | status `aborted`, stop reason "cost not reported"; exit 2. No number is invented |
 | The answer fails parsing or a rule in Appendix B | **repair retry**: the same messages, plus the invalid answer (as `assistant`) and the list of violations (as `user`), asking for a full corrected answer. At most 3 attempts in all |
@@ -377,7 +411,14 @@ used in `run.json`, `budget.json` and the database. The website shows `running` 
 | A judge is still invalid after 3 attempts | the other rulings are kept; that column shows **"No valid ruling (failed after 3 attempts)"**; status `incomplete`; exit 1 |
 
 A complete run exits 0. A repair shows an agent only its own earlier answer, so isolation holds.
-At most 21 requests are made per run (7 roles × 3 attempts); that is the hard call limit.
+The repair request is the original messages, then the last invalid answer as `assistant`, then a
+`user` message that starts "Your answer is invalid:", lists one violation per line, and ends
+"Write the full answer again, in exactly the required form." Only the last invalid answer is
+sent, never all of them.
+
+At most 21 chat requests are sent per run, HTTP retries included, because every request counts
+against the free quota. The request that would be the 22nd is not sent: status `aborted`, stop
+reason "stopped: request limit reached"; exit 2.
 OpenRouter does not document how to tell its daily 429 from its per-minute 429 (docs read
 2026-12-21), so the key status decides; this is confirmed in Phase 3b.
 
@@ -395,11 +436,14 @@ OpenRouter does not document how to tell its daily 429 from its per-minute 429 (
 - **During the run:** the reported cost is added after each call. Above the cap, no new call starts.
 - **Free quota:** about 50 requests a day and 20 a minute, and failed requests count too
   (OpenRouter FAQ, read 2026-12-21). The client:
-  - runs at most 4 calls at once and at most 15 a minute;
+  - runs at most 4 calls at once and at most 15 a minute: before a chat request, if 15 chat
+    requests started in the last 60 seconds, it waits (through `sleep`) until the oldest of
+    them is 60 seconds old. Time comes from `clock` (Appendix N.2);
   - reads the key status (`GET /api/v1/key`) before a run, and stops when
     `data.free_model_daily_requests.remaining` is below 7 ("free-model requests left in the
-    current UTC day", OpenRouter docs, read 2026-12-21). If the field is absent, the run
-    goes on and the run log says so. *(Confirmed with a real call in Phase 3b.)*
+    current UTC day", OpenRouter docs, read 2026-12-21). A 401 or 402 there is handled as in
+    Appendix E. If the field is absent, or the key status fails in any other way, the run goes
+    on and `run.json` records `"quota_checked": false`. *(Confirmed with a real call in Phase 3b.)*
 - Free models are those whose `pricing.prompt` and `pricing.completion` in
   `GET /api/v1/models` are both `"0"` (strings, read as `Decimal`).
 - Tests and CI never call OpenRouter, and CI has no key.
@@ -460,9 +504,24 @@ H.4 **Feedback states.** Every state has its own wording:
 - **complete;**
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
-- **server error:** "Something went wrong; nothing was recorded as a verdict".
+- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500;
+- **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
 
 A failure must look like a failure, never like a verdict.
+
+H.4.1 **Details.**
+- **Form errors:** the message for a field sits in an element with `id="<field>-error"`, and the
+  field points to it with `aria-describedby`, so a screen reader reads it with the field. A field
+  left out of the request entirely is treated like an empty field (422, the form, nothing stored).
+- **Modified:** a charge sheet is "modified" when its defendant, act or question differs from
+  the official sheet after trimming surrounding whitespace.
+- **Deliberating:** the progress counts come from the `calls` table (rows with `valid = 1`, per
+  kind). The page refreshes with `<meta http-equiv="refresh" content="5">`.
+- **Interrupted runs:** when the website starts, any run still `running` in the database (left
+  by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
+  server stopped during the run" (pitfall 14).
+- **A run stopped at pre-flight** has its `runs` row with status `aborted`, its stop reason, and
+  an empty `run_dir`. Its case page shows the "stopped" state.
 
 H.5 **Routes.** The server binds to 127.0.0.1 only.
 | Route | Does |
@@ -482,6 +541,14 @@ SQLite is free, needs no server and is built into Python.
 | `calls` | id, run_id, role, kind, attempt, model, prompt_version, generation_id, prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, cost_usd (decimal text), latency_ms, valid, verdict (judges only), error, created_at |
 
 The run folder stays the evidence. The database must agree with it (gate G6).
+
+- `run_case` with a `db_path` writes the run's `charge_sheets` row and `runs` row (or updates
+  a `runs` row that already has its `run_id`), and one `calls` row per attempt.
+- `charge_sheets.sha256` is the `case_file_sha256` of A.1.
+- `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
+- `calls.error` is null for a valid answer, the violations joined by "; " for an invalid one,
+  and "HTTP <status>: <message>" for a failed request. `calls.verdict` is null unless the
+  judge's answer was valid.
 
 ## I. Visual direction (intent, not pixels)
 
@@ -505,6 +572,17 @@ by the human against this paragraph.
 | G7 versions | prompt versions and file hashes in `run.json`, `budget.json` and `protocol.md` match `prompts/` |
 | G8 citations | every argument point and reason cites a valid `[F#]`/`[S#E#]`; `Guess:` heuristics only warn |
 | G9 fidelity | every text in `charge_sheet.yaml` and every `instruction` in `output_formats.yaml` appears verbatim, case-sensitive, in `docs/case_pack.md` (after collapsing whitespace and removing `*`, `>`, `\|`) |
+
+Details of J:
+- G1, G2, G3 and G8 read each role's final output, `raw/<role>.md`.
+- G4 compares paragraphs: blocks of text separated by blank lines, with whitespace collapsed,
+  that have at least 20 words (B.4). A judge's saved requests must contain no such paragraph
+  of another judge's output; an advocate's must contain none of another advocate's output.
+  Shared short lines, such as `## Doubt` or a verdict, are below the limit and never match.
+- G5 counts exactly 3 elements with `data-ruling`. Bench cells carry `data-bench="A"` (B, C)
+  and `data-agent`, never `data-ruling`.
+- G9 covers every string value in `charge_sheet.yaml` except the values of `id` keys (`F1`,
+  `Q1`, `E1`…), `schema_version` and the comments.
 
 ## K. Interview record (questions asked and their answers)
 
@@ -545,6 +623,8 @@ Lesson 6: keep the questions alongside the answers.
 | 0.4.0 | `run.json` schema (C.2), run status words (C.3), one raw file per attempt, agent-text marks and ruling headings in the protocol (C.1) | Gates G4, G5 and G7 could not be tested: the files they read had no exact shape |
 | 0.4.0 | OpenRouter facts from its docs (read 2026-12-21): usage is always included; the 429 for the daily quota is told apart by `free_model_daily_requests` in the key status; 404 and a 200 with an error body are handled; free means both prices `"0"` | Research for Phase 3a; Appendices D, E and F had placeholders "to be confirmed" |
 | 0.4.0 | The key may also be read from the local `.env`; form field names and the 409 for a sitting Tribunal (H.5) | The human keeps the key in `.env`; the tests need exact names |
+| 0.5.0 | Answers to the 29 questions of the independent test writer: exact line forms of the case file and messages (A.1); validity details (B.5); protocol details (C.1); `quota_checked`; `cached_tokens` null; cost cap reached mid-run, 60 s wait limit, 21 requests including retries, the repair message (E); pacing (F); form errors, 404, 500, interrupted runs, pre-flight stops, refresh (H.4.1); database values (H.6); G4 paragraphs, G5 marks, G9 scope (J); `clock` and `run_id`, request headers and body (N) | Part 4: tests before code exposed what the spec left open. Each answer picks the option that keeps failures visible and the quota safe (Part 1) |
+| 0.5.0 | `charge_sheet.yaml`: `allowed_sources` now quotes the pack's words exactly | The test writer found they were paraphrases, so G9 as written would fail on the real file. The Phase 1 fidelity check had not covered them |
 
 ## M. Prompt file format
 
@@ -588,6 +668,8 @@ N.1 **Command line** (`tribunal.cli:app`, a Typer app, installed as the `tribuna
   `config/tribunal.yaml`, `specs/charge_sheet.yaml` and `runs/`, relative to the current
   directory. It prints the run folder and exits 0 (complete), 1 (incomplete), 2 (aborted) or
   3 (setup error), as in Appendix E. Without a key it exits 3 before any request.
+- All three commands treat the current directory as the repo root (`specs/`, `prompts/`), and
+  read the key from `OPENROUTER_API_KEY` or else from `./.env`. An empty key counts as missing.
 - `tribunal check RUN_DIR [--db PATH]`. It prints one line per gate, in order G1 to G9:
   `G1 PASS` or `G1 FAIL: <reason>`. It exits 0 when all pass and 1 otherwise.
 - `tribunal serve [--port 8000]` binds to 127.0.0.1 only.
@@ -607,7 +689,9 @@ result: RunResult = run_case(
     api_key: str,
     transport: httpx.AsyncBaseTransport | None = None,      # None: the real network
     sleep: Callable[[float], Awaitable[None]] | None = None, # None: asyncio.sleep
+    clock: Callable[[], float] | None = None,  # None: time.time (seconds since the epoch)
     modified: bool = False,
+    run_id: str | None = None,  # None: made from the clock (Appendix C)
 )
 ```
 - `run_case` is synchronous. `RunResult` has `status` (C.3, never `running`), `exit_code`
@@ -615,8 +699,13 @@ result: RunResult = run_case(
   `stop_reason` (`str` or `None`).
 - It raises `SetupError` for every setup error of Appendix E, before any chat request and
   before any run folder exists.
-- Every wait (Appendix E retries, Appendix F pacing) goes through `sleep`, so tests can
-  record the delays without waiting.
+- Every wait (Appendix E retries, Appendix F pacing) goes through `sleep`, and every reading
+  of the time goes through `clock`, so tests can record the delays without waiting. A fake
+  `sleep` may move a fake `clock` forward.
+- The website passes `run_id` so that it can show the case page before the run ends.
+- Each chat request carries the key as `Authorization: Bearer <key>`, and its JSON body holds
+  `model`, `messages`, `temperature` and `max_tokens` from the configuration. With
+  `transport=None`, the client is an `httpx.AsyncClient` with its default transport.
 
 N.3 **Checking answers and the case file**
 - `tribunal.validate.validate_answer(kind, text) -> list[str]`, where `kind` is `"advocate"` or
@@ -632,7 +721,7 @@ G5 here reads `protocol.md` and `protocol.html`; the website tests check the cas
 A broken case may be made by damaging, in one way, a good run produced with the fake LLM.
 
 N.5 **Website.** `tribunal.web.create_app(*, repo_root, config_path, runs_dir, db_path,
-api_key, transport=None, sleep=None, run_in_background=True) -> FastAPI`.
+api_key, transport=None, sleep=None, clock=None, run_in_background=True) -> FastAPI`.
 - With `run_in_background=False`, `POST /cases` finishes the run before it answers. Only
   tests use this.
 - In HTML pages (the case page and `protocol.html`), each ruling sits in an element with
@@ -651,9 +740,10 @@ of httpx, so no library is added. The client calls only these endpoints, under
 | `GET /generation?id=…` | `{"data": {"id": "gen-…", "total_cost": 0, "tokens_prompt": 2500, "tokens_completion": 600, "native_tokens_reasoning": 0, "native_tokens_cached": 0}}` |
 
 - An error is `{"error": {"code": <status>, "message": "…"}}` with the same HTTP status.
-- A fake tells which role is calling from message 3 (the role prompt, Appendix A): its first
-  line is the title of the prompt body, such as `# Jon Snow: advocate for the defense` or
-  `# Judge A — Duty and Right`.
+- A fake tells which role is calling from the role prompt, which is the last `system` message
+  (message 3 of Appendix A; for advocates, who have no message 2, it is the second message).
+  Its first line is the title of the prompt body, such as
+  `# Jon Snow: advocate for the defense` or `# Judge A — Duty and Right`.
 - A timeout is made by raising `httpx.TimeoutException` from the fake.
 
 N.7 **Before the code exists.** In Phase 3a the code is only placeholders that raise

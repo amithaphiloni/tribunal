@@ -28,6 +28,8 @@ def run_case(
     api_key: str,
     transport: httpx.AsyncBaseTransport | None = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
+    clock: Callable[[], float] | None = None,
     modified: bool = False,
+    run_id: str | None = None,
 ) -> RunResult:
     raise NotImplementedError("Phase 3b")

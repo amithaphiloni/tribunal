@@ -16,6 +16,7 @@ def create_app(
     api_key: str | None,
     transport: httpx.AsyncBaseTransport | None = None,
     sleep: Callable[[float], Awaitable[None]] | None = None,
+    clock: Callable[[], float] | None = None,
     run_in_background: bool = True,
 ) -> FastAPI:
     raise NotImplementedError("Phase 3c")
