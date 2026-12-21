@@ -1,0 +1,53 @@
+[project]
+name = "tribunal"
+version = "0.1.0"
+description = "Seven agents argue and judge case TRB-JS-001; three independent rulings, side by side."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.3",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "markdown-it-py>=4.4.0",
+    "pydantic>=2.14.4",
+    "python-multipart>=0.0.37",
+    "pyyaml>=6.0.5",
+    "typer>=0.29.5",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+tribunal = "tribunal.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.13"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+xfail_strict = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import order, bugbear, pyupgrade, bandit (security), async, ruff
+select = ["F", "E", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert is how pytest checks
+# The hook scripts exist to run fixed commands (git, uv); none comes from outside.
+".claude/hooks/*" = ["S603", "S607"]
+".githooks/*" = ["S603", "S607"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
