@@ -378,3 +378,97 @@ start of 3b:
 | 3 | 0.5.0: 29 answers (A.1, B.5, C.1, E, F, H.4.1, H.6, J, N) | Tests before code exposed what the spec left open |
 | 4 | `allowed_sources` quotes the pack | They were paraphrases; G9 would have failed |
 | 5 | 0.5.1: one wording clash; account owner recorded | Second test report; the human's answer "my main account" |
+
+## 2026-12-21: Phase 3b, the core and the CLI (sixth and seventh turns of the spiral)
+
+*Status: the code is built and tested with the fake. The one real free run waits for the human
+to choose the model and say "run".*
+
+### Intent
+Build the program that runs one case (`tribunal run`) and checks a finished run
+(`tribunal check`), until the tests written in Phase 3a pass. No real model is called without
+the human's go-ahead, and the run must cost nothing.
+
+### Spec
+- The human said "merged, start phase 3b". The plan was stated first: settle the 7 open details,
+  build until the tests pass, propose a free model, ask before the one real run.
+- **0.6.0, the sixth turn**: the 7 details left open in Phase 3a were decided in the spec
+  **before** any code. Examples:
+  - a request that got no answer is logged in the database but is not a budget attempt;
+  - an empty key variable falls back to `.env`.
+- **0.6.1, the seventh turn.** While the code was built, the test writer found 4 smaller gaps:
+  - what a row for an unanswered request holds;
+  - how `attempts` counts in `run.json`;
+  - the timeout message;
+  - a failed judge's Bench cell.
+  
+  None touches a fixed rule, so the spec now states what the code does. The two do not drift.
+
+### Context
+- The test writer, a separate agent, still saw only the spec, the YAML files, the prompts and the
+  pack. It added tests for the 0.6.0 details without opening `src/`.
+- I built the code from the spec and Appendix N, and did not change any expected value in the
+  tests.
+
+### Plan
+1. Spec 0.6.0 first, committed on its own.
+2. The test writer adds tests for it; at the same time, I build the modules in the order the
+   tests need them:
+   1. answer checks;
+   2. case file;
+   3. OpenRouter client, database and run;
+   4. protocol and budget;
+   5. gates;
+   6. CLI.
+3. Remove the "expected to fail" marks from the built modules (N.7). Break the code on purpose.
+4. Propose a free model and stop for the human before the real run.
+
+### Execution
+- `src/tribunal/`:
+  - `specs.py`: roles and prompt files;
+  - `validate.py`: the Appendix B checks;
+  - `casefile.py`: the case file of A.1;
+  - `config.py`: Appendix G;
+  - `openrouter.py`: the only code that talks to OpenRouter;
+  - `db.py`: H.6;
+  - `core.py`: the run, its retries, pacing, the request limit and the cost cap;
+  - `report.py` with `templates/`: the protocol in Markdown and HTML, and the budget;
+  - `gates.py`: G1–G9;
+  - `cli.py`: `run`, `check` and `serve`.
+  
+  `web.py` stays a placeholder for Phase 3c.
+- The protocol page follows Appendix I. Its look is a court record on paper: a serif type, a
+  double rule, and the three seats of the Bench in equal columns. Each verdict is printed in the
+  same neutral small capitals, so no side looks favoured.
+- `config/tribunal.yaml` follows Appendix G. `model` is left `null`; a run refuses to start
+  with a plain message until the human chooses.
+- PyYAML has no type hints. Its stub package is not in SPEC Part 3, so instead of adding it,
+  mypy is told to treat `yaml` as untyped. Adding it is a question for the human.
+- The N.7 marks came off validate, casefile, run, gates and cli. The two `serve` tests keep their
+  own mark, because `serve` needs the website of Phase 3c.
+- Two commits, so every commit is green on its own:
+  1. the test writer's tests, with the marks still on;
+  2. the code, with the marks removed.
+
+### Verification (commands and results)
+- `uv run pytest -q` → **469 passed, 30 xfailed, 0 failed**. The 30 are the website (28) and
+  the two `serve` tests.
+- The test writer's commit alone, checked out in a separate folder: 171 passed, 328 xfailed.
+- `uv run ruff check .` → All checks passed. `uv run mypy src` → no issues in 13 source files.
+- **Broken on purpose (SPEC Part 4).** Each break was made, the whole suite was run, and the file
+  was put back (same SHA-256):
+
+  | Break | Result |
+  |---|---|
+  | The verdict check accepts "Justified." | 7 failed |
+  | A missing cost becomes an invented 0 | 1 failed (`test_when_no_cost_can_be_read_the_run_fails_without_inventing_one`) |
+  | The protocol gets a "Majority verdict" line | 13 failed (G5 and the protocol tests) |
+- `config/tribunal.yaml` with `model: null` → "no model is set for jon. Put a free OpenRouter
+  model ID in defaults.model of config/tribunal.yaml."
+- The one pytest warning is still Starlette's own deprecation notice.
+
+### Audit trail: spec changes and why
+| # | Change | Why |
+|---|---|---|
+| 1 | 0.6.0: the 7 open details (C, E, F, H.6, J, N) | Decided before the code, so the code follows the spec |
+| 2 | 0.6.1: 4 small details (C.2, H.6, J) | Found by the test writer during the build; the spec states the built behaviour |

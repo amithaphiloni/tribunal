@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.6.0** (Phase 3b, sixth turn of the spiral: the last open details settled
-before the code). The change log is
+Spec version **0.6.1** (Phase 3b, seventh turn of the spiral: four small details the test
+writer found while the code was built). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -551,11 +551,16 @@ The run folder stays the evidence. The database must agree with it (gate G6).
 - A request that got no answer (an HTTP error or a timeout) is not an attempt (Appendix C). It
   has a `calls` row with the attempt it belongs to, `valid = 0`, a null `generation_id` and null
   tokens and cost, and it does not appear in `budget.json`. G6 compares `budget.json` with the
-  `calls` rows that have a `generation_id`.
+  `calls` rows that have a `generation_id`. Its `model` and `prompt_version` are filled as for
+  any request, `latency_ms` is the time until the failure, and `created_at` is when the row was
+  written.
+- In `run.json`, a role's `attempts` counts only requests that got an answer, so it is 0 when
+  the role's only request got none.
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - `calls.error` is null for a valid answer, the violations joined by "; " for an invalid one,
-  "HTTP <status>: <message>" for a failed request, and "timeout: <message>" for a timeout.
+  "HTTP <status>: <message>" for a failed request, and "timeout: <message>" for a timeout,
+  where the message is the network library's own error text.
   `calls.verdict` is null unless the judge's answer was valid.
 
 ## I. Visual direction (intent, not pixels)
@@ -590,7 +595,8 @@ Details of J:
   of another judge's output; an advocate's must contain none of another advocate's output.
   Shared short lines, such as `## Doubt` or a verdict, are below the limit and never match.
 - G5 counts exactly 3 elements with `data-ruling`. Bench cells carry `data-bench="A"` (B, C)
-  and `data-agent`, never `data-ruling`.
+  and `data-agent`, never `data-ruling`. The cell of a judge with no valid ruling keeps
+  `data-bench` but has no `data-agent`, because it holds no agent text.
 - G9 covers every string value in `charge_sheet.yaml` except the values of `id` keys (`F1`,
   `Q1`, `E1`…), `schema_version` and the comments.
 
@@ -638,6 +644,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.5.0 | `charge_sheet.yaml`: `allowed_sources` now quotes the pack's words exactly | The test writer found they were paraphrases, so G9 as written would fail on the real file. The Phase 1 fidelity check had not covered them |
 | 0.5.1 | Appendix A's table and A.1 now give the same words, "Answer in exactly this form"; the OpenRouter account owner added to K | The test writer's second report found the two spellings differ |
 | 0.6.0 | The 7 details left open in Phase 3a: a request without an answer has a `calls` row but no budget entry, and G6 compares only rows with a `generation_id`; one `charge_sheets` row per website submission; an empty key variable falls back to `.env`; `calls.error` for a timeout; "the website starts" is the app's startup; the case page's verdicts are the Bench with `data-bench`; the 500 page is left to human review | Settled before the code, so the code follows the spec and not the other way round |
+| 0.6.1 | Four details found by the test writer while the code was built: what an unanswered request's `calls` row holds (`model`, `prompt_version`, `latency_ms`, `created_at`); `attempts` in `run.json` counts only answered requests; the timeout message is the network library's text; a failed judge's Bench cell has `data-bench` but no `data-agent` | The spec states what the built code does, so the two do not drift; none changes a fixed rule |
 
 ## M. Prompt file format
 
