@@ -15,6 +15,7 @@ PATTERNS = {
     "OpenRouter key": r"sk-or-v1-[A-Za-z0-9]{20,}",
     "API key (sk-)": r"\bsk-[A-Za-z0-9_-]{32,}",
     "GitHub token": r"\bgh[pousr]_[A-Za-z0-9]{30,}",
+    "OpenRouter account ID": r"\buser_[A-Za-z0-9]{25,}",
     "AWS access key": r"\bAKIA[0-9A-Z]{16}\b",
     "private key": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "filled OPENROUTER_API_KEY": r"OPENROUTER_API_KEY\s*=\s*['\"]?[A-Za-z0-9_-]{8,}",

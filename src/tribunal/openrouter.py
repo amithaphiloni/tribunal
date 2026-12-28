@@ -6,6 +6,7 @@ minute and 21 a run, two HTTP retries, and no new request once the run has to st
 
 import asyncio
 import json
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -25,6 +26,7 @@ MAX_REQUESTS = 21
 MIN_FREE_REQUESTS = 7
 RETRY_WAITS = (5.0, 20.0)  # two retries at most
 MAX_WAIT = 60.0
+ACCOUNT_ID = re.compile(r'"user_id"\s*:\s*"([^"]+)"')
 RETRIED_STATUSES = {408, 429, 500, 502, 503, 504}
 
 QUOTA_STOP = "stopped: free quota used up"
@@ -294,8 +296,11 @@ class OpenRouter:
         return _Reply(status, data, message, response.headers)
 
     def _redact(self, text: str) -> str:
-        """The key never reaches a file, even if a response quotes it (pitfall 15)."""
-        return text.replace(self._key, "[key removed]")
+        """The key and the account ID never reach a file, even if a response quotes them."""
+        text = text.replace(self._key, "[key removed]")  # pitfall 15
+        for account_id in set(ACCOUNT_ID.findall(text)):
+            text = text.replace(account_id, "[account removed]")
+        return text
 
 
 def _status_code(code: Any) -> int:

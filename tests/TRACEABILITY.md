@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.7.0 → tests
+# Traceability: SPEC 0.9.0 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -140,3 +140,11 @@ it was written together with the code, by the same agent (in the cloud build): l
 (B.5), existing run folders (H.6), unheard and interrupted judges (C.1), failed requests and
 answers without a cost (D, H.6), what the gates cannot check (J), other HTTP errors, empty
 answers and an unreadable model list (E), a judge's worst case (F), the key (N.1, pitfall 15).
+
+## Added in Phase 3c
+
+Written from SPEC 0.9.0, shown failing, then committed with the code that makes them pass.
+
+| SPEC | Tests |
+|---|---|
+| Criterion 16, N.6: no account ID in any saved file or message | `tests/test_account_id.py` |
