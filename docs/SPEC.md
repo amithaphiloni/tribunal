@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.6.0** (Phase 3b, sixth turn of the spiral: the details left open for the
-core settled before its code). The change log is
+Spec version **0.7.0** (Phase 3b, seventh turn of the spiral: two separate builds of the core
+compared and combined). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -403,7 +403,8 @@ used in `run.json`, `budget.json` and the database. The website shows `running` 
 - Failed attempts are included. JSON is parsed with `Decimal`, so the sums are exact.
 - An attempt is in the budget when its cost is known. A request that got no answer, or an
   answer whose cost could not be read, has no figures to add, so it is not in `budget.json`.
-  It is still a row in the `calls` table, with `error` set and its unknown figures null.
+  Every such request, each retry included, is still a row in the `calls` table, with `error`
+  set and its unknown figures null (H.6).
 - As a sanity check, the course estimates about 17,000 tokens for a full case, mostly in the judges.
 
 ## E. Error handling
@@ -439,6 +440,9 @@ against the free quota. The request that would be the 22nd is not sent: status `
 reason "stopped: request limit reached"; exit 2.
 OpenRouter does not document how to tell its daily 429 from its per-minute 429 (docs read
 2026-12-21), so the key status decides; this is confirmed in Phase 3b.
+A third kind of 429 was seen on 21 December 2026: the model's provider was at a limit it shares
+among many users (`limit_source` was `upstream_provider_shared_pool`). Free requests were left, so
+by the rule above it is retried like a per-minute 429.
 
 ## F. Cost cap and free quota
 
@@ -508,6 +512,7 @@ H.1 **User flow.**
 H.2 **Information hierarchy on the case page.**
 1. The question.
 2. **The three verdicts together, side by side, in A, B, C order**, each with its judge's name and main principle.
+   This is the Bench of C.1: its cells carry `data-bench` and `data-agent` (Appendix J).
 3. Each judge's reasons, strongest objection and doubt.
 4. The four arguments heard, with the defense and the prosecution facing each other.
 5. The ledger: tokens and cost per agent and in total, with models and prompt versions.
@@ -524,7 +529,8 @@ H.4 **Feedback states.** Every state has its own wording:
 - **complete;**
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
-- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500;
+- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500.
+  No test can cause it through Appendix N, so the human checks it in review;
 - **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
 
 A failure must look like a failure, never like a verdict.
@@ -537,7 +543,8 @@ H.4.1 **Details.**
   the official sheet after trimming surrounding whitespace.
 - **Deliberating:** the progress counts come from the `calls` table (rows with `valid = 1`, per
   kind). The page refreshes with `<meta http-equiv="refresh" content="5">`.
-- **Interrupted runs:** when the website starts, any run still `running` in the database (left
+- **Interrupted runs:** when the website starts (the app's startup, before it serves the first
+  request), any run still `running` in the database (left
   by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
   server stopped during the run" (pitfall 14).
 - **A run stopped at pre-flight** has its `runs` row with status `aborted`, its stop reason, and
@@ -563,7 +570,11 @@ SQLite is free, needs no server and is built into Python.
 The run folder stays the evidence. The database must agree with it (gate G6).
 
 - `run_case` with a `db_path` writes the run's `charge_sheets` row and `runs` row (or updates
-  a `runs` row that already has its `run_id`), and one `calls` row per attempt.
+  a `runs` row that already has its `run_id`), and one `calls` row per chat request sent, HTTP
+  retries included. So the table shows how much of the free quota a run used.
+- A request that got no answer has a row with the attempt it belongs to, `valid = 0`, its `error`,
+  and a null `generation_id`, tokens and cost. `latency_ms` is the time until the failure. It is
+  not an attempt (Appendix C) and is not in `budget.json` (Appendix D).
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - A `runs` row that already exists keeps its `charge_sheet_id`, so a case from the website has
@@ -607,11 +618,12 @@ Details of J:
 - G4 fails when there are no saved requests, or when an answer has none: what cannot be
   checked must not pass.
 - G5 counts exactly 3 elements with `data-ruling`. Bench cells carry `data-bench="A"` (B, C)
-  and `data-agent`, never `data-ruling`.
+  and `data-agent`, never `data-ruling`. The cell of a judge with no valid ruling keeps
+  `data-bench` but has no `data-agent`, because it holds no agent text.
 - A role without an accepted output fails G1, G2, G3 and G8 where they apply to it: an
   incomplete run must not look like a passed one.
 - G6 compares `budget.json` with the `calls` rows that have a cost (Appendix D), and the run's
-  status with the `runs` row.
+  status with the `runs` row. Requests that got no answer have no cost, so they are not compared.
 - G9 covers every string value in `charge_sheet.yaml` except the values of `id` keys (`F1`,
   `Q1`, `E1`…), `schema_version` and the comments.
 
@@ -660,6 +672,11 @@ Lesson 6: keep the questions alongside the answers.
 | 0.5.1 | Appendix A's table and A.1 now give the same words, "Answer in exactly this form"; the OpenRouter account owner added to K | The test writer's second report found the two spellings differ |
 | 0.6.0 | Settled before the core was built: which attempts are in the budget and how G6 compares them (D, J); one `charge_sheets` row per case, error texts (H.6); an empty key falls through to `.env`, the CLI's database (N.1); other HTTP errors, failed connections, crashes, 180 s timeout, empty answers in a repair (E); the judges' unwritten arguments in the worst-case bound (F); "not heard" for judges who were never called (C.1) | Phase 3a left points 1–4 open for the core, and writing it exposed the others. Points 5–7 concern the website and stay open for Phase 3c |
 | 0.6.0 | Look-alike tags are invalid; an answer that contains the protocol's own marks is invalid (B.5) | An agent that writes `<!-- /agent:… -->` could step out of its quoted block, past G5 |
+| 0.7.0 | One `calls` row per request sent, retries included, not one per attempt (D, H.6) | Phase 3b was built twice, and the two builds differed here. On 21 December a run sent 12 requests; with one row per attempt the database would show 4. Every request may use the free quota, so none may be hidden |
+| 0.7.0 | `calls.error` for a timeout stays "timeout: no answer" (H.6). The other build stored the network library's own message | Fixed words can be tested exactly and mean the same everywhere. The library's message can be empty and can change with its version |
+| 0.7.0 | G6 still compares the rows that have a cost (J). The other build compared the rows that have a `generation_id` | An answer whose cost could not be read has a `generation_id` but no figures, so it is not in the budget and there is nothing to compare |
+| 0.7.0 | From the other build: the case page's verdicts are the Bench (H.2); "the website starts" is the app's startup (H.4.1); the 500 page is left to human review (H.4); a failed judge's Bench cell has no `data-agent` (J) | Points 5–7 of Phase 3a, settled before Phase 3c so that its tests are fixed before its code |
+| 0.7.0 | A third kind of 429, from the provider's shared limit, is described (E) | Seen in the saved replies of 21 December. The behaviour does not change |
 
 ## M. Prompt file format
 
