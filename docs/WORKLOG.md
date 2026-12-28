@@ -427,6 +427,8 @@ protocol. 4. Gates. 5. Command line. 6. Break the code on purpose. 7. Stop for t
 - **A silent failure found:** the pre-commit secret check was not marked executable, so Git
   skipped it on Linux and macOS. Fixed.
 - `protocol.html` was opened in a browser at desktop and phone width.
+- Every commit of the branch was checked out and tested on its own: none has a failing test.
+  (The message of commit 0258551 says 116 tests start to count; the right number is 117.)
 
 **Not yet verified:** nothing has been sent to a real model. The OpenRouter facts in SPEC D, E and F
 and assumption A6 (free models follow the format) wait for the first real run.
