@@ -57,7 +57,7 @@ CLAUDE.md                 this file
 .claude/rules/prompts.md  loads when prompts/** is touched: version bumps
 .githooks/                pre-commit secret check (enable: git config core.hooksPath .githooks)
 .github/                  PR template = Merge-Readiness Pack; (Phase 4) workflows
-docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
+docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md, screenshots/
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
