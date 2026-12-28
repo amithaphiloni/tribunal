@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.9.3** (Phase 3c, ninth turn of the spiral: a public website with a read-only
+Spec version **0.9.4** (Phase 3c, ninth turn of the spiral: a public website with a read-only
 case, and backup models for models that fail). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
@@ -492,7 +492,9 @@ The repair request is the original messages, then the last invalid answer as `as
 `user` message that starts "Your answer is invalid:", lists one violation per line, and ends
 "Write the full answer again, in exactly the required form." Only the last invalid answer is
 sent, never all of them. An empty answer is sent as `(empty answer)`, because a provider may
-refuse an empty message. A request times out after 180 seconds, since free models can be slow.
+refuse an empty message. A request times out after 180 seconds in all, since free models can be slow.
+The time runs from sending the request to the end of the answer: OpenRouter sends blank lines while
+a model works, and they do not start it again.
 
 At most 21 chat requests are sent per run, HTTP retries included, because every request counts
 against the free quota. The request that would be the 22nd is not sent: status `aborted`, stop
@@ -640,7 +642,15 @@ H.4.1 **Details.**
   by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
   server stopped during the run" (pitfall 14). Its end time stays empty, because nobody knows it.
 - **A run that cannot start** after the website stored it (a setup error of Appendix E, such as a
-  model that is no longer listed) becomes `aborted`, with the error as its stop reason.
+  model that is no longer listed, or a server without room for it) becomes `aborted`, with the error
+  as its stop reason.
+- **One request for a trial at a time.** While one visitor's request is being checked, another one
+  gets the page (409) with "Another visitor is asking for a trial at this moment". A refusal because
+  of the quota is remembered for 30 seconds, so that pressing the button again and again does not
+  call OpenRouter each time.
+- **Other sites (local mode).** A `POST /cases` that the browser marks as coming from another site
+  (`Sec-Fetch-Site`, or an `Origin` with another host) is refused (403) and stores nothing. Without
+  this, any page open on the owner's computer could start a trial with its own words.
 - **A case whose run folder is missing or unreadable** (H.6) still has its page. It shows the
   question, the status and the stop reason, says that there are no rulings to show, and shows no verdict.
 - **Public mode:** the home page shows the official defendant, act and question as text, with no
@@ -692,7 +702,8 @@ The run folder stays the evidence. The database must agree with it (gate G6).
   already there. On Render the database starts empty, so this rebuilds all of it. The rebuilt rows
   pass G6. A folder that cannot be read is skipped with a line in the log, and the site still starts.
   A folder counts as unreadable if a file is missing or damaged, if its totals do not match its
-  attempts, if its name is not its run ID, or if the run never finished.
+  attempts, if an accepted answer no longer passes Appendix B, if its name is not its run ID, or if
+  the run never finished.
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - A `runs` row that already exists keeps its `charge_sheet_id`, so a case from the website has
@@ -830,6 +841,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.1 | What counts as an unreadable run folder (H.6), and a public name for the rebuilding (N.5.1) | A half-written or damaged run must not appear as a real case, and the tests need a name to call |
 | 0.9.2 | Details of the website: runs that cannot start, missing run folders, downloads that do not exist yet, a strict style rule, and a test for the server-error page (H.4, H.4.1, H.5) | Found while planning the build. A damaged database can cause the error page in a test, so it no longer waits for a human check |
 | 0.9.3 | One server process, fixed in the code; versions, health check and publishing in `render.yaml` (H.7) | Render's and uvicorn's docs, read while building: a host variable could have started several processes, and so several trials at once |
+| 0.9.4 | The 180 seconds cover the whole request (E); refused requests from other sites, one check at a time, remembered refusals, a stored case that cannot start (H.4.1); more kinds of damaged folders (H.6) | A fresh reviewer found and reproduced these gaps before the pull request. The first could have blocked the public site for good |
 
 ## M. Prompt file format
 

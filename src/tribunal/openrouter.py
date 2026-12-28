@@ -18,8 +18,9 @@ from tribunal.errors import SetupError
 from tribunal.setup import Config, RoleSettings
 
 BASE_URL = "https://openrouter.ai/api/v1"
-REQUEST_TIMEOUT = httpx.Timeout(180.0, connect=15.0)
-STATUS_TIMEOUT = httpx.Timeout(15.0)  # a visitor is waiting for the page
+REQUEST_SECONDS = 180.0  # for a whole request (Appendix E)
+STATUS_SECONDS = 15.0  # a visitor is waiting for the page
+REQUEST_TIMEOUT = httpx.Timeout(REQUEST_SECONDS, connect=15.0)
 
 MAX_AT_ONCE = 4
 MAX_PER_MINUTE = 15
@@ -102,14 +103,16 @@ class _Reply:
 async def read_free_requests(api_key: str, transport: httpx.AsyncBaseTransport | None,
                              sleep: Sleep, clock: Clock) -> int | None:
     """How many free requests are left today, or None if OpenRouter does not say."""
-    async with httpx.AsyncClient(transport=transport, timeout=STATUS_TIMEOUT) as http:
-        client = OpenRouter(http, api_key, sleep, clock)
+    async with httpx.AsyncClient(transport=transport, timeout=STATUS_SECONDS) as http:
+        client = OpenRouter(http, api_key, sleep, clock, STATUS_SECONDS)
         return _free_requests_left(await client._send("GET", "/key"))
 
 
 class OpenRouter:
-    def __init__(self, http: httpx.AsyncClient, api_key: str, sleep: Sleep, clock: Clock) -> None:
+    def __init__(self, http: httpx.AsyncClient, api_key: str, sleep: Sleep, clock: Clock,
+                 seconds: float = REQUEST_SECONDS) -> None:
         self._http = http
+        self._seconds = seconds
         self._key = api_key
         self._sleep = sleep
         self._clock = clock
@@ -330,11 +333,14 @@ class OpenRouter:
                     save: Callable[[str], None] | None = None,
                     params: Mapping[str, str] | None = None) -> _Reply:
         try:
-            response = await self._http.request(
-                method, BASE_URL + path, json=body, params=params,
-                headers={"Authorization": f"Bearer {self._key}"},
-            )
-        except httpx.TimeoutException:
+            # httpx limits each read, and OpenRouter sends blank lines while a model works,
+            # so only a limit on the whole request ends a stalled one.
+            async with asyncio.timeout(self._seconds):
+                response = await self._http.request(
+                    method, BASE_URL + path, json=body, params=params,
+                    headers={"Authorization": f"Bearer {self._key}"},
+                )
+        except (httpx.TimeoutException, TimeoutError):
             return _Reply(None, None, "timeout: no answer", {})
         except httpx.TransportError:
             return _Reply(None, None, "connection failed", {})

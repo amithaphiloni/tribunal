@@ -7,6 +7,7 @@ import asyncio
 import base64
 import hashlib
 import html
+import inspect
 import io
 import re
 import shutil
@@ -455,3 +456,124 @@ def test_the_public_case_page_keeps_three_separate_rulings(tmp_path: Path) -> No
     for judge, letter in zip(JUDGES, "ABC", strict=True):
         assert verdict_of(judge) in squash(page.text_of_ruling(letter))
         assert verdict_of(judge) in squash(page.bench_text(letter))
+
+
+# --------------------------------------------------------------------- found by the reviewer
+
+
+def test_repeated_refusals_do_not_ask_openrouter_each_time(tmp_path: Path) -> None:
+    # H.4.1: a refusal because of the quota is remembered for 30 seconds.
+    fake = FakeOpenRouter(key_remaining=5)
+    with client_for(tmp_path, fake) as client:
+        assert [convene(client).status_code for _ in range(5)] == [503] * 5
+        assert len(fake.requests_to("/key")) == 1
+        assert fake.clock is not None
+        fake.clock.advance(31)
+        fake.key_status = 50
+        started(convene(client))
+
+
+def test_a_second_visitor_during_the_check_is_told_so(tmp_path: Path) -> None:
+    fake = FakeOpenRouter()
+    asked, release = threading.Event(), threading.Event()
+
+    class SlowKey(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/key") and not asked.is_set():
+                asked.set()
+                await asyncio.to_thread(release.wait, 30)
+            return await fake.transport.handle_async_request(request)
+
+    with client_for(tmp_path, fake, transport=SlowKey()) as client:
+        codes: list[int] = []
+        first = threading.Thread(target=lambda: codes.append(convene(client).status_code))
+        first.start()
+        assert asked.wait(30)
+        second = threading.Thread(target=lambda: replies.append(convene(client)))
+        replies: list[Any] = []
+        second.start()
+        second.join(5)
+        answered_meanwhile = bool(replies)
+        release.set()
+        first.join()
+        second.join()
+    assert answered_meanwhile, "the second visitor does not wait"
+    assert replies[0].status_code == 409
+    assert "Another visitor is asking for a trial at this moment" in text_of(replies[0])
+    assert codes == [303]
+    nothing_new(tmp_path, runs=1)
+
+
+def test_health_does_not_wait_for_a_worker_thread(tmp_path: Path) -> None:
+    # Many slow visitors use up the worker threads; Render must still get its answer.
+    with client_for(tmp_path, FakeOpenRouter()) as client:
+        route = next(r for r in client.app.routes  # type: ignore[attr-defined]
+                     if getattr(r, "path", "") == "/health")
+    assert inspect.iscoroutinefunction(route.endpoint)
+
+
+@pytest.mark.parametrize("headers", [
+    {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"},
+    {"Origin": "https://evil.example"}, {"Origin": "null"},
+])
+def test_another_site_cannot_start_a_local_trial(
+    tmp_path: Path, headers: dict[str, str]
+) -> None:
+    fake = FakeOpenRouter()
+    with client_for(tmp_path, fake, public=False) as client:
+        r = client.post("/cases", data=official(), headers=headers, follow_redirects=False)
+    assert r.status_code == 403
+    assert_strict_policy(r)
+    assert fake.requests == []
+    nothing_new(tmp_path)
+
+
+@pytest.mark.parametrize("headers", [
+    {"Sec-Fetch-Site": "same-origin", "Origin": "http://testserver"},
+    {"Origin": "http://testserver"},
+])
+def test_the_sites_own_form_starts_a_local_trial(
+    tmp_path: Path, headers: dict[str, str]
+) -> None:
+    with client_for(tmp_path, FakeOpenRouter(), public=False) as client:
+        started(client.post("/cases", data=official(), headers=headers, follow_redirects=False))
+
+
+def test_a_deliberating_or_unstarted_trial_carries_the_right_notice(tmp_path: Path) -> None:
+    # H.4.1: the page of every new trial says that it is temporary.
+    fake = FakeOpenRouter()
+    held = Held(fake.transport)
+    with client_for(tmp_path, fake, background=True, transport=held) as client:
+        run_id = started(convene(client))
+        waiting = client.get(f"/cases/{run_id}")
+        held.release.set()
+        wait_for_the_end(client, run_id)
+    assert says_temporary(waiting)
+    other = tmp_path / "other"
+    with client_for(other, FakeOpenRouter(models={OTHER_MODEL: ("0", "0")})) as client:
+        page = client.get(f"/cases/{started(convene(client))}")
+    assert "erased" in text_of(page)
+    assert "download" not in text_of(page).lower(), "it has no files"
+
+
+def test_a_trial_whose_thread_cannot_start_does_not_block_the_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = threading.Thread.start
+
+    def refuse(self: threading.Thread) -> None:
+        if getattr(self, "_target", None) is not None and self.daemon and "_hear" in repr(
+            self._target  # type: ignore[attr-defined]
+        ):
+            raise RuntimeError("can't start new thread")
+        real(self)
+
+    fake = FakeOpenRouter()
+    with client_for(tmp_path, fake, background=True) as client:
+        with monkeypatch.context() as m:
+            m.setattr(threading.Thread, "start", refuse)
+            page = client.get(f"/cases/{started(convene(client))}")
+        run_id = started(convene(client))
+        wait_for_the_end(client, run_id)
+    assert re.search(r"\bstopped\b", text_of(page), re.I)
+    assert "JUSTIFIED" not in page.text

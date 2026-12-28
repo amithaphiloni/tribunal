@@ -9,6 +9,7 @@ import logging
 import sqlite3
 from collections.abc import Mapping
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -16,11 +17,13 @@ from typing import Any
 from tribunal import database
 from tribunal.openrouter import Usage
 from tribunal.record import Attempt, RoleRecord, RunRecord
-from tribunal.roles import ROLES
+from tribunal.roles import ROLES, kind_of
 from tribunal.setup import Prompt, RoleSettings, load_prompts
-from tribunal.validate import parse_answer
+from tribunal.validate import parse_answer, validate_answer
 
 log = logging.getLogger(__name__)
+
+DAMAGE = (ValueError, KeyError, TypeError, AttributeError, ArithmeticError)  # what bad files cause
 
 
 class UnreadableRun(Exception):
@@ -41,8 +44,8 @@ def add_missing_runs(runs_dir: Path, db_path: Path, *, repo_root: Path) -> list[
             record = read_run(folder, prompts)
             with database.connect(db_path) as con:  # one run is stored whole, or not at all
                 _add(con, record, folder)
-        except (UnreadableRun, sqlite3.IntegrityError) as e:
-            log.warning("The run folder %s was skipped: %s", folder.name, e)
+        except (UnreadableRun, *DAMAGE, sqlite3.IntegrityError, sqlite3.ProgrammingError) as e:
+            log.warning("The run folder %s was skipped: %s: %s", folder.name, type(e).__name__, e)
         else:
             added.append(record.run_id)
     return added
@@ -72,8 +75,9 @@ def read_run(folder: Path, prompts: Mapping[str, Prompt]) -> RunRecord:
             stop_reason=run["stop_reason"],
             finished_at=run["finished_at"],
         )
+        datetime.fromisoformat(record.started_at)  # the pages show it
         same_totals = record.budget_json()["totals"] == budget["totals"]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as e:
+    except (OSError, *DAMAGE) as e:
         raise UnreadableRun(f"{type(e).__name__}: {e}") from e
     if record.run_id != folder.name:
         raise UnreadableRun("its name is not its run ID")
@@ -92,7 +96,11 @@ def _read_role(folder: Path, role: str, entry: Mapping[str, Any], agent: Mapping
                prompt: Prompt) -> RoleRecord:
     if agent["role"] != role:
         raise ValueError(f"budget.json does not list {role} in its place")
-    answer = folder / "raw" / f"{role}.md"
+    output = None
+    if entry["valid"]:
+        output = (folder / "raw" / f"{role}.md").read_text(encoding="utf-8").strip()
+        if problems := validate_answer(kind_of(role), output):
+            raise ValueError(f"raw/{role}.md is not a valid answer: {problems[0]}")
     return RoleRecord(
         role=role,
         settings=RoleSettings(
@@ -113,7 +121,7 @@ def _read_role(folder: Path, role: str, entry: Mapping[str, Any], agent: Mapping
             )
             for a in agent["attempts"]
         ],
-        output=answer.read_text(encoding="utf-8").strip() if entry["valid"] else None,
+        output=output,
     )
 
 

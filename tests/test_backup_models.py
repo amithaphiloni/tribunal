@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fakes import FakeOpenRouter, FakeSleep, Reply, body_error, http_error, timeout
 from support import (
@@ -332,3 +334,27 @@ def test_the_projects_configuration_has_a_backup_and_no_hidden_reasoning() -> No
         vendors = [m.split("/")[0] for m in (settings.model, settings.backup_model)]
         assert vendors[0] != vendors[1]
         assert settings.hidden_reasoning is False
+
+
+def test_a_model_that_stalls_with_an_open_connection_times_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # E: 180 seconds in all, whatever the provider sends meanwhile. The test makes each
+    # second of that limit last a millisecond.
+    real = asyncio.timeout
+    monkeypatch.setattr(asyncio, "timeout", lambda s: real(None if s is None else s / 1000))
+    fake = fake_with_backup()
+    inner = fake.transport
+
+    async def stall(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/chat/completions") and MODEL in request.content.decode():
+            await asyncio.sleep(3)
+        return await inner.handle_async_request(request)
+
+    fake.transport = httpx.MockTransport(stall)
+    result = run(tmp_path, fake)
+    assert result.status == "complete"
+    saved = load_json(result.run_dir / "run.json")
+    assert saved["failed_models"] == [MODEL]
+    assert all(r["answered_model"] == BACKUP for r in saved["roles"].values())
+    assert {r["error"] for r in saved["requests_outside_budget"]} == {"timeout: no answer"}

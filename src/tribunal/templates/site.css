@@ -7,6 +7,7 @@ a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px sol
 .masthead a { text-decoration: none; }
 main.narrow { max-width: 46.5rem; }
 .lead, .aside, .notice, .sheet, .field, .cases { max-width: 44rem; }
+.caption + .aside { margin-top: 1.5rem; }
 .aside { color: var(--faded); font-size: .97rem; }
 .notice { border: 1px solid var(--ink); border-left-width: 5px; padding: .8rem 1rem;
   margin: 1.5rem 0; overflow-wrap: anywhere; }

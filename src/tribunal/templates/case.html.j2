@@ -11,6 +11,12 @@
   </dl>
 </header>
 
+{% if temporary %}
+<p class="aside">This is a new trial. It is erased when the site restarts
+{%- if run.status == "running" %}, so download it when it ends if you want to keep it
+{%- elif files %}, so download it below if you want to keep it{% endif %}.</p>
+{% endif %}
+
 {% if run.status == "running" %}
 <section class="sitting" aria-labelledby="sitting">
   <h2 id="sitting">The Tribunal is deliberating</h2>
@@ -34,10 +40,6 @@
   <p><strong>This trial is incomplete.</strong>
   {{ reason or "An agent gave no valid answer in 3 attempts. Nothing was guessed or filled in." }}</p>
 </div>
-{% endif %}
-{% if temporary %}
-<p class="aside">This is a new trial. It is erased when the site restarts, so download it below if you
-want to keep it.</p>
 {% endif %}
 {% if record %}
 {% include "_hearing.html.j2" %}

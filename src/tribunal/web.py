@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, Form, Request
@@ -44,6 +45,9 @@ INTERRUPTED = "interrupted: the server stopped during the run"
 NO_KEY = ("This server has no OpenRouter key, so no trial can start now. "
           "Past cases can be read below.")
 SITTING = "The Tribunal is already sitting. One trial is heard at a time."
+BEING_ASKED = ("Another visitor is asking for a trial at this moment. Reload this page in a few "
+               "seconds to follow it.")
+REFUSAL_SECONDS = 30  # how long a refusal because of the quota is remembered (H.4.1)
 STATUS_WORDS = {"running": "deliberating", "aborted": "stopped"}  # the others are shown as is
 
 # The form's names, the charge sheet's names, the labels, and the lines each one needs.
@@ -98,10 +102,13 @@ def create_app(
     else:
         @app.post("/cases")
         def convene(
+            request: Request,
             defendant: Annotated[str, Form()] = "",
             act: Annotated[str, Form()] = "",
             question: Annotated[str, Form()] = "",
         ) -> Response:
+            if _from_another_site(request):
+                raise HTTPException(403, "A trial can only be started from this site's own page.")
             return site.convene({"defendant": defendant, "act": act, "question": question})
 
     @app.get("/cases/{case_id}")
@@ -117,7 +124,7 @@ def create_app(
         return site.file(case_id, name)
 
     @app.get("/health")
-    def health() -> Response:
+    async def health() -> Response:  # async: it never waits for a busy worker thread
         return PlainTextResponse("ok")
 
     @app.exception_handler(HTTPException)
@@ -133,6 +140,14 @@ def create_app(
                      text="Something went wrong; nothing was recorded as a verdict.")
 
     return app
+
+
+def _from_another_site(request: Request) -> bool:
+    """Whether the browser says that a page of another site sent this form (H.4.1)."""
+    origin = request.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc != request.headers.get("host"):
+        return True
+    return request.headers.get("sec-fetch-site", "none") not in ("same-origin", "none")
 
 
 def _style() -> tuple[Markup, str]:
@@ -183,6 +198,7 @@ class _Site:
     prompts: dict[str, Prompt]
     kept: set[str] = field(default_factory=set)  # cases that were here when the site started
     convening: threading.Lock = field(default_factory=threading.Lock)
+    refusal: tuple[float, str] = (float("-inf"), "")  # when, and why, the quota was too low
 
     # ---- the start of the site
 
@@ -294,21 +310,30 @@ class _Site:
             if any(errors.values()):
                 return self.home(422, form=form, errors=errors)
             sheet = self._sheet(form)
-        if running_id := self._running():
-            return self.home(409, form=form, notice=SITTING, running_id=running_id)
-        if not self.api_key:
-            return self.home(503, form=form, notice=NO_KEY)
-        if self.public and (reason := self._quota_problem()):
-            return self.home(503, notice=reason)
-        with self.convening:  # two visitors at the same moment start one trial, not two
+        # Two visitors at the same moment start one trial, and nobody waits for the other.
+        if not self.convening.acquire(blocking=False):
+            return self.home(409, form=form, notice=BEING_ASKED)
+        try:
             if running_id := self._running():
                 return self.home(409, form=form, notice=SITTING, running_id=running_id)
+            if not self.api_key:
+                return self.home(503, form=form, notice=NO_KEY)
+            if self.public and (reason := self._quota_problem()):
+                return self.home(503, notice=reason)
             run_id = self._store(sheet)
-        if self.run_in_background:
-            threading.Thread(target=self._hear, args=(sheet, run_id), daemon=True).start()
-        else:
-            self._hear(sheet, run_id)
+        finally:
+            self.convening.release()
+        self._start(sheet, run_id)
         return RedirectResponse(f"/cases/{run_id}", status_code=303)
+
+    def _start(self, sheet: Mapping[str, Any], run_id: str) -> None:
+        if not self.run_in_background:
+            self._hear(sheet, run_id)
+            return
+        try:
+            threading.Thread(target=self._hear, args=(sheet, run_id), daemon=True).start()
+        except RuntimeError:  # no room for a thread: the case must not stay `running`
+            self._close(run_id, "aborted", "stopped: the server had no room to start the trial")
 
     def _sheet(self, form: Mapping[str, str]) -> Mapping[str, Any]:
         """The official sheet, or a copy with the edited fields."""
@@ -317,7 +342,16 @@ class _Site:
         return sheet if is_modified(sheet, self.official) else self.official
 
     def _quota_problem(self) -> str:
-        """Why a public trial may not start; empty if it may (criterion 13)."""
+        """Why a public trial may not start; empty if it may. A refusal is remembered."""
+        now = self.clock()
+        since, reason = self.refusal
+        if not 0 <= now - since < REFUSAL_SECONDS:
+            reason = self._ask_quota()
+            self.refusal = (now, reason) if reason else (float("-inf"), "")
+        return reason
+
+    def _ask_quota(self) -> str:
+        """Ask OpenRouter whether 21 free requests are left today (criterion 13)."""
         left = asyncio.run(
             read_free_requests(self.api_key, self.transport, self.sleep, self.clock))
         if left is None:

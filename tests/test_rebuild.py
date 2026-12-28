@@ -163,7 +163,33 @@ def _another_run_id(folder: Path) -> None:
     edit_json(folder / "run.json", lambda d: d.update(run_id="2020-01-01T00-00-00Z"))
 
 
+def _requests_null(folder: Path) -> None:
+    edit_json(folder / "run.json", lambda d: d.update(requests_outside_budget=None))
+
+
+def _request_without_role(folder: Path) -> None:
+    edit_json(folder / "run.json", lambda d: d.update(requests_outside_budget=[{"attempt": 1}]))
+
+
+def _no_defendant(folder: Path) -> None:
+    edit_json(folder / "run.json", lambda d: d["charge_sheet"].pop("defendant"))
+
+
+def _act_is_a_list(folder: Path) -> None:
+    edit_json(folder / "run.json", lambda d: d["charge_sheet"].update(act=["a"]))
+
+
+def _start_is_not_a_time(folder: Path) -> None:
+    edit_json(folder / "run.json", lambda d: d.update(started_at="yesterday"))
+
+
+def _ruling_cut_short(folder: Path) -> None:
+    write_text(folder / "raw" / "judge_a.md", "## Verdict\nJUSTIFIED\n")
+
+
 @pytest.mark.parametrize("damage", [
+    _requests_null, _request_without_role, _no_defendant, _act_is_a_list, _start_is_not_a_time,
+    _ruling_cut_short,
     _no_budget, _broken_json, _older_format, _never_finished, _answer_missing, _wrong_totals,
     _unknown_status, _another_run_id,
 ])
