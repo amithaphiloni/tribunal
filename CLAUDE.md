@@ -62,7 +62,8 @@ specs/                    charge_sheet.yaml, output_formats.yaml
 config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
 pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
-src/tribunal/             the code; public names = SPEC App. N; web.py is a placeholder until 3c
+src/tribunal/             the code; public names = SPEC App. N
+  web.py templates/       the website: pages, limits, downloads, public and local mode
   setup.py                reads and checks config, prompts, charge sheet, before anything is sent
   openrouter.py           the only network code: limits, retries, quota, cost
   core.py                 one run: 4 advocates, 3 judges, repairs, files, database

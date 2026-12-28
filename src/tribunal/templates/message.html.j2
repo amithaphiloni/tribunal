@@ -1,0 +1,10 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<section class="caption">
+  <h1>{{ heading }}</h1>
+  <p>{{ text }}</p>
+  <p><a href="/">Go to the charge sheet and the past cases</a></p>
+</section>
+{% endblock %}

@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.9.1** (Phase 3c, ninth turn of the spiral: a public website with a read-only
+Spec version **0.9.2** (Phase 3c, ninth turn of the spiral: a public website with a read-only
 case, and backup models for models that fail). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
@@ -622,8 +622,7 @@ H.4 **Feedback states.** Every state has its own wording:
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
 - **no trial possible now:** the cause (quota, or no key on the server), and the past cases;
-- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500.
-  No test can cause it through Appendix N, so the human checks it in review;
+- **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500;
 - **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
 
 A failure must look like a failure, never like a verdict.
@@ -639,7 +638,11 @@ H.4.1 **Details.**
 - **Interrupted runs:** when the website starts (the app's startup, before it serves the first
   request), any run still `running` in the database (left
   by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
-  server stopped during the run" (pitfall 14).
+  server stopped during the run" (pitfall 14). Its end time stays empty, because nobody knows it.
+- **A run that cannot start** after the website stored it (a setup error of Appendix E, such as a
+  model that is no longer listed) becomes `aborted`, with the error as its stop reason.
+- **A case whose run folder is missing or unreadable** (H.6) still has its page. It shows the
+  question, the status and the stop reason, says that there are no rulings to show, and shows no verdict.
 - **Public mode:** the home page shows the official defendant, act and question as text, with no
   field to edit, and the button *Convene the Tribunal*. `POST /cases` ignores every field that it is
   sent and judges the official case, so steps 2 and 3 of H.1 do not apply. All trials are in the
@@ -656,11 +659,12 @@ H.5 **Routes.** The server binds to 127.0.0.1, or to Render's address when hoste
 | `GET /` | the form, prefilled from the official charge sheet, plus the docket and a note that a case uses 7–21 of the ~50 free daily requests |
 | `POST /cases` | form fields `defendant`, `act` and `question` (the act is the charge sheet's `what_happened`). If one is empty, re-shows the form (422) and stores nothing. If a run is already `running`, re-shows the form (409) with a link to it and stores nothing. If the server has no key, or in public mode if fewer than 21 free requests are left or their number cannot be read, re-shows the page (503) with the reason and stores nothing. The checks run in this order. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
 | `GET /cases/{id}` | the case page in its current state; `id` is the run ID |
-| `GET /cases/{id}/protocol.md`, `/budget.json` | the run's files |
-| `GET /cases/{id}/run.zip` | the whole run folder, `raw/` included |
+| `GET /cases/{id}/protocol.md`, `/budget.json` | the run's files; 404 if the run has none (yet) |
+| `GET /cases/{id}/run.zip` | the whole run folder, `raw/` included; 404 while the run is `running`, or if it has no folder |
 | `GET /health` | answers 200 without calling OpenRouter, for Render's checks |
 
-Every page carries a Content-Security-Policy that allows no script and nothing from other sites.
+Every page, error pages included, carries a Content-Security-Policy that allows no script and
+nothing from other sites. The page's own style is allowed by its SHA-256, not by `unsafe-inline`.
 It is a second lock behind the escaping of agent text (pitfall 12).
 
 H.6 **Database** (`data/tribunal.db`, SQLite, ignored by Git). Relational tables are used
@@ -820,6 +824,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.0 | `hidden_reasoning` replaces `thinking` and is recorded in `run.json`; `requests_outside_budget` replaces `refused_requests`; attempts also record `error` and `created_at` (C.2, D, G) | The setting changes the answers, so the evidence must show it. The rebuilt database needs the other fields |
 | 0.9.0 | A Content-Security-Policy on every page (H.5) | The pages are now public and show text written by models |
 | 0.9.1 | What counts as an unreadable run folder (H.6), and a public name for the rebuilding (N.5.1) | A half-written or damaged run must not appear as a real case, and the tests need a name to call |
+| 0.9.2 | Details of the website: runs that cannot start, missing run folders, downloads that do not exist yet, a strict style rule, and a test for the server-error page (H.4, H.4.1, H.5) | Found while planning the build. A damaged database can cause the error page in a test, so it no longer waits for a human check |
 
 ## M. Prompt file format
 

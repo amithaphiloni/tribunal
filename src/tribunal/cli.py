@@ -3,14 +3,14 @@
 import os
 import re
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import typer
 
 from tribunal.core import run_case
 from tribunal.errors import SetupError
 from tribunal.gates import check_run
-from tribunal.setup import read_yaml
+from tribunal.setup import is_modified, read_yaml
 
 SETUP_ERROR = 3
 KEY_NAME = "OPENROUTER_API_KEY"
@@ -30,17 +30,6 @@ def read_key(folder: Path) -> str:
         return ""
     match = KEY_LINE.search(env_file.read_text(encoding="utf-8-sig"))
     return match.group(1).strip().strip("\"'").strip() if match else ""
-
-
-def is_modified(sheet: Any, official: Any) -> bool:
-    """Whether the defendant, the act or the question differs from the official sheet (H.4.1)."""
-    try:
-        return any(
-            sheet["case"][key].strip() != official["case"][key].strip()
-            for key in ("defendant", "what_happened", "question")
-        )
-    except (KeyError, TypeError, AttributeError):
-        return True  # run_case says what is missing
 
 
 @app.command()

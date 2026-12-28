@@ -1,0 +1,32 @@
+/* The website around the record: masthead, charge sheet, docket, notices. */
+a { color: inherit; text-underline-offset: .18em; }
+a:focus-visible, button:focus-visible, textarea:focus-visible { outline: 3px solid var(--ink);
+  outline-offset: 2px; }
+.masthead { border-bottom: 1px solid var(--rule); padding: .9rem 1.25rem; text-align: center;
+  font-variant-caps: small-caps; font-size: 1.25rem; letter-spacing: .06em; }
+.masthead a { text-decoration: none; }
+main.narrow { max-width: 46.5rem; }
+.lead, .aside, .notice, .sheet, .field, .cases { max-width: 44rem; }
+.aside { color: var(--faded); font-size: .97rem; }
+.notice { border: 1px solid var(--ink); border-left-width: 5px; padding: .8rem 1rem;
+  margin: 1.5rem 0; overflow-wrap: anywhere; }
+.notice p:last-child { margin-bottom: 0; }
+.sheet { margin: 0 0 1.4rem; }
+.sheet div { padding: .7rem 0; border-top: 1px solid var(--rule); }
+.sheet dt, .field label { display: block; color: var(--faded); font-style: italic; }
+.sheet dd { margin: 0; }
+.field { margin-bottom: 1.2rem; }
+textarea { display: block; width: 100%; margin-top: .3rem; padding: .6rem .7rem; font: inherit;
+  color: inherit; background: #fffdf8; border: 1px solid var(--faded); border-radius: 0; }
+textarea[aria-invalid] { border-width: 2px; border-color: var(--ink); }
+.error { margin: .35rem 0 0; font-weight: 700; }
+button { font: inherit; font-weight: 600; color: var(--paper); background: var(--ink);
+  border: 1px solid var(--ink); border-radius: 0; padding: .7rem 1.5rem; margin-bottom: 1rem;
+  cursor: pointer; }
+button:hover { background: #3a352c; }
+.cases { list-style: none; padding: 0; }
+.cases li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1.5rem;
+  padding: .6rem 0; border-top: 1px solid var(--rule); }
+.cases span { color: var(--faded); font-style: italic; }
+.progress { font-size: 1.3rem; }
+.bench-list { list-style: none; padding: 0; }

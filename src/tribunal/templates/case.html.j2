@@ -1,0 +1,61 @@
+{% extends "base.html.j2" %}
+{% block refresh %}{% if run.status == "running" %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block title %}Case of {{ when }}: {{ word }}{% endblock %}
+{% block main %}
+<header class="caption">
+  <p class="docket">Trial of {{ when }}</p>
+  <h1>{{ run.question }}</h1>
+  <dl class="facts">
+    <div><dt>Status</dt><dd>{{ word }}</dd></div>
+    <div><dt>Charge sheet</dt><dd>{{ "modified" if run.modified else "official" }}</dd></div>
+  </dl>
+</header>
+
+{% if run.status == "running" %}
+<section class="sitting" aria-labelledby="sitting">
+  <h2 id="sitting">The Tribunal is deliberating</h2>
+  <p class="progress">Advocates {{ done.advocate }} of 4 · Judges {{ done.judge }} of 3</p>
+  <ul class="bench-list">
+  {% for a in agents %}
+    <li>{{ a.name }}: {{ "finished" if a.finished else "not yet" }}</li>
+  {% endfor %}
+  </ul>
+  <p class="aside">This page refreshes itself every 5 seconds. The judges start when all four arguments
+  are in.</p>
+</section>
+{% else %}
+{% if run.status == "aborted" %}
+<div class="notice">
+  <p><strong>This trial was stopped, so there are no verdicts.</strong> {{ reason }}</p>
+  <p>Nothing was guessed or filled in. You can <a href="/">try again later or read a past case</a>.</p>
+</div>
+{% elif run.status == "incomplete" %}
+<div class="notice">
+  <p><strong>This trial is incomplete.</strong>
+  {{ reason or "An agent gave no valid answer in 3 attempts. Nothing was guessed or filled in." }}</p>
+</div>
+{% endif %}
+{% if temporary %}
+<p class="aside">This is a new trial. It is erased when the site restarts, so download it below if you
+want to keep it.</p>
+{% endif %}
+{% if record %}
+{% include "_hearing.html.j2" %}
+{% elif run.status != "aborted" %}
+<p>The files of this trial cannot be read, so there are no rulings to show.</p>
+{% endif %}
+{% if files %}
+<section aria-labelledby="downloads">
+  <h2 id="downloads">Downloads</h2>
+  <ul>
+  {% for name, label in files %}
+    <li><a href="/cases/{{ run.id }}/{{ name }}">{{ name }}</a>: {{ label }}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if record %}
+<p class="closing">{{ closing_note }}</p>
+{% endif %}
+{% endif %}
+{% endblock %}

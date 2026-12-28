@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% block refresh %}{% endblock %}
+<title>{% block title %}The Tribunal{% endblock %}</title>
+<style>{{ style }}</style>
+</head>
+<body>
+<header class="masthead"><a href="/">The Tribunal</a></header>
+<main{% block main_class %}{% endblock %}>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

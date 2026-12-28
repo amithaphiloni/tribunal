@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.9.1 → tests
+# Traceability: SPEC 0.9.2 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -151,4 +151,7 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | Criterion 14, E, F: when the backup steps in, when it never does, the 21 requests, unlisted and paid models | `tests/test_backup_models.py` |
 | C.1, C.2, D, H.6: the model that really answered, requests outside the budget, an older database | `tests/test_backup_models.py` |
 | G, pitfall 21: hidden reasoning off, and recorded | `tests/test_backup_models.py` |
+| Criteria 13 and 18, H.1, H.4.1, H.5, pitfalls 13, 23 and 24: public mode, 21 free requests, one trial at a time, no key | `tests/test_public_site.py` |
+| Criterion 15, H.4.1, H.5, pitfall 22: past cases after a restart, the temporary notice, `run.zip`, `/health` | `tests/test_public_site.py` |
+| Criteria 12 and 16, H.4, H.5: the policy on every page, the server-error page, no key or account ID in a page or log | `tests/test_public_site.py` |
 | Criterion 15, H.6, N.5.1: the database rebuilt from the run folders, unreadable folders skipped | `tests/test_rebuild.py` |

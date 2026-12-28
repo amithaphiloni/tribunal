@@ -19,11 +19,13 @@ from tribunal.setup import Config, RoleSettings
 
 BASE_URL = "https://openrouter.ai/api/v1"
 REQUEST_TIMEOUT = httpx.Timeout(180.0, connect=15.0)
+STATUS_TIMEOUT = httpx.Timeout(15.0)  # a visitor is waiting for the page
 
 MAX_AT_ONCE = 4
 MAX_PER_MINUTE = 15
 MAX_REQUESTS = 21
 MIN_FREE_REQUESTS = 7
+PUBLIC_FREE_REQUESTS = MAX_REQUESTS  # enough for the longest possible trial (criterion 13)
 RETRY_WAITS = (5.0, 20.0)  # two retries at most
 MAX_WAIT = 60.0
 ACCOUNT_ID = re.compile(r'"user_id"\s*:\s*"([^"]+)"')
@@ -95,6 +97,14 @@ class _Reply:
     @property
     def error(self) -> str:
         return self.message if self.status is None else f"HTTP {self.status}: {self.message}"
+
+
+async def read_free_requests(api_key: str, transport: httpx.AsyncBaseTransport | None,
+                             sleep: Sleep, clock: Clock) -> int | None:
+    """How many free requests are left today, or None if OpenRouter does not say."""
+    async with httpx.AsyncClient(transport=transport, timeout=STATUS_TIMEOUT) as http:
+        client = OpenRouter(http, api_key, sleep, clock)
+        return _free_requests_left(await client._send("GET", "/key"))
 
 
 class OpenRouter:

@@ -22,7 +22,7 @@ BENCH_ROWS = ("Verdict", "Main principle", "Doubt")
 
 # Agent text may format itself, but it may not bring HTML, links or images (pitfall 12).
 _markdown = MarkdownIt("commonmark", {"html": False}).disable(["link", "image", "autolink"])
-_pages = Environment(
+pages = Environment(
     loader=PackageLoader("tribunal"), autoescape=True, undefined=StrictUndefined,
     trim_blocks=True, lstrip_blocks=True,
 )
@@ -157,14 +157,19 @@ def argument_views(record: RunRecord) -> list[dict[str, Any]]:
     ]
 
 
+def hearing_view(record: RunRecord) -> dict[str, Any]:
+    """What `_hearing.html.j2` shows, in the printable protocol and on the case page alike."""
+    return {
+        "record": record,
+        "budget": record.budget_json(),
+        "backup_note": backup_note(record).replace("`", ""),
+        "judges": [] if record.status == "aborted" else judge_views(record),
+        "arguments": argument_views(record),
+        "bench_rows": BENCH_ROWS,
+        "closing_note": CLOSING_NOTE,
+        "usd": plain_decimal,
+    }
+
+
 def render_html(record: RunRecord) -> str:
-    return _pages.get_template("protocol.html.j2").render(
-        record=record,
-        budget=record.budget_json(),
-        backup_note=backup_note(record).replace("`", ""),
-        judges=[] if record.status == "aborted" else judge_views(record),
-        arguments=argument_views(record),
-        bench_rows=BENCH_ROWS,
-        closing_note=CLOSING_NOTE,
-        usd=plain_decimal,
-    )
+    return pages.get_template("protocol.html.j2").render(**hearing_view(record))

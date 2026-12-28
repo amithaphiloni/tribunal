@@ -174,6 +174,17 @@ def check_case(charge_sheet: Mapping[str, Any]) -> str:
         raise SetupError(f"The charge sheet is incomplete: {type(e).__name__} {e}") from e
 
 
+def is_modified(sheet: Any, official: Any) -> bool:
+    """Whether the defendant, the act or the question differs from the official sheet (H.4.1)."""
+    try:
+        return any(
+            sheet["case"][key].strip() != official["case"][key].strip()
+            for key in ("defendant", "what_happened", "question")
+        )
+    except (KeyError, TypeError, AttributeError):
+        return True  # run_case says what is missing
+
+
 def load_tasks(repo_root: Path) -> dict[Kind, str]:
     """Message 4 for each kind of agent, built from specs/output_formats.yaml (A.1)."""
     path = repo_root / "specs" / "output_formats.yaml"

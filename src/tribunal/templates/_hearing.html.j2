@@ -1,0 +1,83 @@
+{% if judges %}
+<section aria-labelledby="bench">
+  <h2 id="bench">The Bench</h2>
+  <div class="wide">
+  <table class="bench">
+    <thead><tr><td></td>{% for j in judges %}<th scope="col">Judge {{ j.letter }}<span>{{ j.name }}</span></th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in bench_rows %}
+    <tr class="{{ 'verdict' if row == 'Verdict' }}">
+      <th scope="row">{{ row }}</th>
+      {% for j in judges %}
+      {% if j.missing %}
+      <td data-bench="{{ j.letter }}">{{ "No valid ruling" if row == "Verdict" else "—" }}</td>
+      {% else %}
+      <td data-bench="{{ j.letter }}" data-agent="{{ j.role }}">{{ j.cells[row] }}</td>
+      {% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="rulings">
+  <h2 id="rulings">Rulings</h2>
+  <div class="columns three">
+  {% for j in judges %}
+  <article data-ruling="{{ j.letter }}">
+    <h3>{{ j.title }}</h3>
+    {% if j.missing %}
+    <p class="missing">{{ j.missing }}</p>
+    {% else %}
+    <div data-agent="{{ j.role }}">
+    {% for name, content in j.sections %}
+      <h4>{{ name }}</h4>
+      <div class="{{ 'verdict' if name == 'Verdict' }}">{{ content }}</div>
+    {% endfor %}
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if arguments %}
+<section aria-labelledby="arguments">
+  <h2 id="arguments">The Arguments Heard</h2>
+  <div class="columns two">
+  {% for a in arguments %}
+  <article>
+    <h3>{{ a.name }}<span>{{ a.side }}</span></h3>
+    <div data-agent="{{ a.role }}">
+    {% for name, content in a.sections %}
+      <h4>{{ name }}</h4>
+      <div>{{ content }}</div>
+    {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section aria-labelledby="budget">
+  <h2 id="budget">Budget</h2>
+  <div class="wide">
+  <table class="ledger">
+    <thead><tr><th scope="col">Role</th><th scope="col">Model</th><th scope="col">Prompt version</th><th scope="col">Attempts</th><th scope="col">Tokens in</th><th scope="col">Tokens out</th><th scope="col">Cost (USD)</th></tr></thead>
+    <tbody>
+    {% for a in budget.agents %}
+    <tr><th scope="row">{{ a.role }}</th><td>{{ record.roles[a.role].shown_model }}</td><td>{{ a.prompt_version }}</td><td>{{ a.attempts | length }}</td><td>{{ a.prompt_tokens }}</td><td>{{ a.completion_tokens }}</td><td>{{ usd(a.cost_usd) }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="4">Total</th><td>{{ budget.totals.prompt_tokens }}</td><td>{{ budget.totals.completion_tokens }}</td><td>{{ usd(budget.totals.cost_usd) }}</td></tr></tfoot>
+  </table>
+  </div>
+  {% if backup_note %}
+  <p>{{ backup_note }}</p>
+  {% endif %}
+  <p>The figures of each attempt are in <code>budget.json</code>.</p>
+</section>

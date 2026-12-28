@@ -1,7 +1,6 @@
 """Running one case: four advocates, then three judges (SPEC Parts 2-3, Appendices C-F, N.2)."""
 
 import asyncio
-import hashlib
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -11,6 +10,7 @@ from typing import Any, Literal
 import httpx
 
 from tribunal import database
+from tribunal.casefile import case_file_hash
 from tribunal.errors import SetupError
 from tribunal.openrouter import (
     COST_STOP,
@@ -72,7 +72,7 @@ def run_case(
         run_id=run_id or run_id_at(started),
         case_id=str(charge_sheet["case"]["id"]),
         question=charge_sheet["case"]["question"].strip(),
-        case_file_sha256=hashlib.sha256(case_file.encode("utf-8")).hexdigest(),
+        case_file_sha256=case_file_hash(case_file),
         modified=modified,
         cost_cap=config.cost_cap,
         quota_checked=False,
