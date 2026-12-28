@@ -640,7 +640,7 @@ Lesson 6: keep the questions alongside the answers.
 | UI? | "Creative UI/UX that doesn't look like AI" | 2026-12-21 |
 | Website or command line only (after lesson 4)? | "Build the website too and apply all the changes" | 2026-12-21 |
 | Protocol writer as code (A1), argument order (A2), defaults (A3), English (A4), form fields (A5), deadline (A7) | Delegated: "answer yourself according to what the lecturer wants". The agent decided each from the lessons (see FRAMING, Assumptions) | 2026-12-21 |
-| Which free model for Phase 3? | not yet answered; the agent proposes one in Phase 3b, before any real run | — |
+| Which free model for Phase 3? | Gemma 4 31B, `google/gemma-4-31b-it:free`. Chosen on 2026-12-21, confirmed on 2026-12-28 for the combined build | 2026-12-21 |
 | Phase 3a plan: a test interface in the spec, tests from the spec by a separate agent, tests marked expected-to-fail until the code exists? | "saved, start phase 3a", after the plan was shown | 2026-12-21 |
 | Where does the OpenRouter key go? | The human created `.env` and saved the key there; the agent never saw it | 2026-12-21 |
 | Which account owns the OpenRouter account? | The human's main personal Google account (the rule for every service); no credits, no payment method | 2026-12-21 |
