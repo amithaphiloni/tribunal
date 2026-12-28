@@ -138,3 +138,11 @@ the answers are in `tests/fixtures/answers/`. The fake sleep moves the fake cloc
   not say what the budget holds for a request that got no answer (no tokens, no generation
   ID). The tests check the `calls` row only.
 - **Visual direction (I)** and the **Part 4 review steps** are human judgement.
+
+## Added in Phase 3b
+
+`tests/test_core_details.py` covers what SPEC 0.6.0 settled for the core. Unlike the tests above,
+it was written together with the code, by the same agent: look-alike tags and protocol marks
+(B.5), existing run folders (H.6), unheard and interrupted judges (C.1), failed requests and
+answers without a cost (D, H.6), what the gates cannot check (J), other HTTP errors, empty
+answers and an unreadable model list (E), a judge's worst case (F), the key (N.1, pitfall 15).

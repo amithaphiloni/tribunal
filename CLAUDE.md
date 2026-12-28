@@ -47,16 +47,20 @@ CLAUDE.md                 this file
 .github/                  PR template = Merge-Readiness Pack; (Phase 4) workflows
 docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
 specs/                    charge_sheet.yaml, output_formats.yaml
-config/                   (Phase 3) tribunal.yaml: model per role, params, cost cap
+config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
 pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
-src/tribunal/             the code; public names = SPEC App. N (placeholders until Phase 3b/3c)
+src/tribunal/             the code; public names = SPEC App. N; web.py is a placeholder until 3c
+  setup.py                reads and checks config, prompts, charge sheet, before anything is sent
+  openrouter.py           the only network code: limits, retries, quota, cost
+  core.py                 one run: 4 advocates, 3 judges, repairs, files, database
+  protocol.py gates.py    the protocol (plain code, no model); G1-G9 on a finished run
 tests/                    from the SPEC, fake LLM (tests/fakes.py); TRACEABILITY.md maps spec → tests
 runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen runs committed)
-data/tribunal.db          (Phase 3) local SQLite, git-ignored
+data/tribunal.db          local SQLite, git-ignored
 ```
 
-## Commands (live from Phase 3)
+## Commands (`serve` is live from Phase 3c)
 - `uv run tribunal run`: one full case → `runs/<run_id>/` (uses the free quota)
 - `uv run tribunal serve`: the website at http://127.0.0.1:8000
 - `uv run tribunal check runs/<run_id>`: gates G1–G9

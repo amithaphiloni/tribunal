@@ -378,3 +378,74 @@ start of 3b:
 | 3 | 0.5.0: 29 answers (A.1, B.5, C.1, E, F, H.4.1, H.6, J, N) | Tests before code exposed what the spec left open |
 | 4 | `allowed_sources` quotes the pack | They were paraphrases; G9 would have failed |
 | 5 | 0.5.1: one wording clash; account owner recorded | Second test report; the human's answer "my main account" |
+
+## 2026-12-28: Phase 3b, the core and the command line (sixth turn of the spiral)
+
+### Intent
+Build the part that runs a case, checks it and writes the evidence, against the tests written in
+Phase 3a. The human asked to start working on the Tribunal again, and pointed to the lecturer's
+emails and the course site.
+
+### Spec
+**0.6.0, before the code.** Points 1–4 left open in Phase 3a are settled. Planning and writing the
+code exposed more, each decided for visible failures and a safe quota (Part 1):
+- a failed request is in the database but not in the budget, because it has no figures;
+- judges who were never called are "not heard", not "failed after 3 attempts";
+- an answer that contains the protocol's own marks is invalid, or an agent could step out of its
+  quoted block and write in the Tribunal's voice;
+- a run never writes into an existing run folder;
+- a gate that has nothing to check fails.
+
+### Context
+CLAUDE.md, FRAMING, SPEC, all test modules, the case pack, the My program and Submit projects
+pages of theagentic.work, and the lecturer's email of 28 December. The work was done by Claude in
+a cloud copy of the repository, not on the human's laptop.
+
+### Plan
+1. Spec first. 2. Case file and answer checks. 3. Setup, OpenRouter client, database, run,
+protocol. 4. Gates. 5. Command line. 6. Break the code on purpose. 7. Stop for the human.
+
+### Execution
+- Branch `phase-3b-core`. No new dependency.
+- The xfail marks were removed from the 5 modules whose code now exists. In `test_cli.py` only the
+  `serve` test keeps one (Phase 3c). **No existing assertion was changed.**
+- `tests/test_core_details.py` was added. It was written with the code, not before it, so it is
+  weaker evidence than the Phase 3a suite.
+- `config/tribunal.yaml` is committed with `model: null`: the human chooses the model.
+
+### Verification (commands and results)
+- `uv run pytest -q` → **487 passed, 29 xfailed**. The 29 are the website (Phase 3c).
+- `uv run ruff check .` → All checks passed. `uv run mypy src` → no issues in 14 source files.
+- `tribunal check` on a run made with the fake LLM → G1–G9 PASS, database included.
+- `tribunal run` without a key → "Setup error: There is no OpenRouter key", exit 3.
+- **Deliberately broken code:** 16 breaks, one at a time, such as a judge who sees earlier rulings,
+  a 22nd request, a verdict tidied up instead of rejected, a merged verdict in the protocol. The
+  tests caught 15. The 16th added costs as floats with Python's `sum`, which corrects rounding
+  since Python 3.12, so the result was still right. With plain float addition it was caught too.
+- **Two faults found by review, not by the tests,** and fixed with new tests: reusing a run ID would
+  have overwritten the older run's files, and an interrupted run blamed its judges.
+- **A silent failure found:** the pre-commit secret check was not marked executable, so Git
+  skipped it on Linux and macOS. Fixed.
+- `protocol.html` was opened in a browser at desktop and phone width.
+
+**Not yet verified:** nothing has been sent to a real model. The OpenRouter facts in SPEC D, E and F
+and assumption A6 (free models follow the format) wait for the first real run.
+
+### The lecturer's answers of 28 December, and what they change
+| Answer | Effect here |
+|---|---|
+| The Tribunal must be a **publicly hosted, working application** that can run a full live trial; a local site is not enough | **Conflicts** with FRAMING (out of scope: public hosting), SPEC Part 3 and H.5 (127.0.0.1 only) and CLAUDE.md. Needs a decision by the human before Phase 3c |
+| At least 1 complete run, with protocol and budget; several are better | Phase 3b's real run, then more |
+| Start with 1 model, then move toward several; no separate comparison needed | Phase 5 stays, without the comparison report |
+| Any model router is fine; free models are fine | No change |
+| No quotes or page references from the books | No change |
+| Submit the repository and the application's address by 18 January 2027, 23:59 | FRAMING A7 (no deadline known) is out of date |
+
+### Audit trail: spec changes and why
+| # | Change | Why |
+|---|---|---|
+| 1 | SPEC 0.6.0 (B.5, C.1, C.2, D, E, F, H.6, J, N.1) | Open points of Phase 3a, and gaps the code exposed |
+| 2 | CLAUDE.md: repo map and commands | The map must match the repo |
+
+**Open for the human:** which free model to use; whether to run the first real case; where to host,
+and how to keep strangers from using up the free quota.
