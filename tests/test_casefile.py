@@ -8,11 +8,6 @@ from typing import Any
 import pytest
 from support import load_charge_sheet
 
-pytestmark = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3a: written from the SPEC before the code",
-)
-
 
 def render(charge_sheet: dict[str, Any]) -> str:
     from tribunal.casefile import render_case_file
