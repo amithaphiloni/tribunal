@@ -95,12 +95,15 @@
     <thead><tr><th scope="col">Role</th><th scope="col">Model</th><th scope="col">Prompt version</th><th scope="col">Attempts</th><th scope="col">Tokens in</th><th scope="col">Tokens out</th><th scope="col">Cost (USD)</th></tr></thead>
     <tbody>
     {% for a in budget.agents %}
-    <tr><th scope="row">{{ a.role }}</th><td>{{ a.model }}</td><td>{{ a.prompt_version }}</td><td>{{ a.attempts | length }}</td><td>{{ a.prompt_tokens }}</td><td>{{ a.completion_tokens }}</td><td>{{ usd(a.cost_usd) }}</td></tr>
+    <tr><th scope="row">{{ a.role }}</th><td>{{ record.roles[a.role].shown_model }}</td><td>{{ a.prompt_version }}</td><td>{{ a.attempts | length }}</td><td>{{ a.prompt_tokens }}</td><td>{{ a.completion_tokens }}</td><td>{{ usd(a.cost_usd) }}</td></tr>
     {% endfor %}
     </tbody>
     <tfoot><tr><th scope="row" colspan="4">Total</th><td>{{ budget.totals.prompt_tokens }}</td><td>{{ budget.totals.completion_tokens }}</td><td>{{ usd(budget.totals.cost_usd) }}</td></tr></tfoot>
   </table>
   </div>
+  {% if backup_note %}
+  <p>{{ backup_note }}</p>
+  {% endif %}
   <p>The figures of each attempt are in <code>budget.json</code>.</p>
 </section>
 

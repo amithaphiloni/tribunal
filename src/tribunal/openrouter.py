@@ -10,12 +10,12 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
 from tribunal.errors import SetupError
-from tribunal.setup import Config
+from tribunal.setup import Config, RoleSettings
 
 BASE_URL = "https://openrouter.ai/api/v1"
 REQUEST_TIMEOUT = httpx.Timeout(180.0, connect=15.0)
@@ -28,6 +28,9 @@ RETRY_WAITS = (5.0, 20.0)  # two retries at most
 MAX_WAIT = 60.0
 ACCOUNT_ID = re.compile(r'"user_id"\s*:\s*"([^"]+)"')
 RETRIED_STATUSES = {408, 429, 500, 502, 503, 504}
+
+# What makes a first model give way to its backup; so does a request without an HTTP answer.
+MODEL_FAILURES = RETRIED_STATUSES | {404}
 
 QUOTA_STOP = "stopped: free quota used up"
 CAP_STOP = "stopped: cost cap reached"
@@ -63,9 +66,21 @@ class Usage:
 @dataclass(frozen=True)
 class ChatAnswer:
     text: str
+    model: str  # the model that was asked
+    answered_model: str | None  # the model named in the reply
     generation_id: str | None
     usage: Usage | None  # None: OpenRouter did not report the cost
     latency_ms: int
+
+
+class Journal(Protocol):
+    """Where one attempt's requests and replies are recorded as they happen."""
+
+    def sent(self, body: Mapping[str, Any]) -> None: ...
+
+    def received(self, text: str) -> None: ...
+
+    def refused(self, model: str, error: str, latency_ms: int) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -94,6 +109,8 @@ class OpenRouter:
         self.cost_cap = Decimal(0)
         self.cost = Decimal(0)
         self.stopped: RunStopped | None = None
+        self.failed_models: list[str] = []  # first models replaced by a backup (Appendix E)
+        self._listed: set[str] = set()
 
     # ---- before the run
 
@@ -107,23 +124,33 @@ class OpenRouter:
         self.cost_cap = config.cost_cap
         prices = await self._prices()
         bound = Decimal(0)
+        self._listed = set(prices)
         for role, settings in config.roles.items():
-            if settings.model not in prices:
+            usable = [m for m in (settings.model, settings.backup_model) if m in prices]
+            if not usable:
                 raise SetupError(
                     f"The model {settings.model} (for {role}) is not in OpenRouter's model list"
+                    + (f", and neither is its backup {settings.backup_model}"
+                       if settings.backup_model else "")
                 )
-            prompt_price, completion_price = prices[settings.model]
-            if prompt_price == completion_price == 0:
-                continue
-            if config.cost_cap == 0 or min(prompt_price, completion_price) < 0:
-                raise RunStopped(
-                    f"stopped: the model {settings.model} (for {role}) is not free, and the "
-                    f"cost cap is {config.cost_cap} USD"
-                )
+            if settings.model not in prices:
+                self._mark_failed(settings.model)
             prompt_tokens = -(-prompt_chars[role] // 3)
             if role.startswith("judge_"):
                 prompt_tokens += argument_tokens
-            bound += prompt_tokens * prompt_price + settings.max_tokens * completion_price * 3
+            worst = Decimal(0)
+            for model in usable:
+                prompt_price, completion_price = prices[model]
+                if prompt_price == completion_price == 0:
+                    continue
+                if config.cost_cap == 0 or min(prompt_price, completion_price) < 0:
+                    raise RunStopped(
+                        f"stopped: the model {model} (for {role}) is not free, and the "
+                        f"cost cap is {config.cost_cap} USD"
+                    )
+                worst = max(worst, prompt_tokens * prompt_price
+                            + settings.max_tokens * completion_price * 3)
+            bound += worst
         if bound > config.cost_cap:
             raise RunStopped(
                 f"stopped: in the worst case this run could cost more than the cost cap of "
@@ -156,34 +183,55 @@ class OpenRouter:
 
     # ---- during the run
 
-    async def chat(self, body: Mapping[str, Any], save: Callable[[str], None],
-                   refused: Callable[[str, int], None]) -> ChatAnswer:
-        """Send one chat request, with its HTTP retries. `save` gets each raw response.
-
-        `refused` gets the error text and the latency of every request without an answer.
-        """
-        for wait in (*RETRY_WAITS, None):
+    async def chat(self, settings: RoleSettings, messages: list[dict[str, str]],
+                   journal: Journal) -> ChatAnswer:
+        """Send one chat request, with its HTTP retries and its backup model (Appendix E)."""
+        waits = iter(RETRY_WAITS)
+        for tries_left in reversed(range(len(RETRY_WAITS) + 1)):
             async with self._slots:
                 await self._admit()
+                model = self._model_for(settings)
+                body = _body(model, settings, messages)
+                journal.sent(body)
                 began = self._clock()
-                reply = await self._send("POST", "/chat/completions", body, save)
+                reply = await self._send("POST", "/chat/completions", body, journal.received)
                 latency_ms = max(0, round((self._clock() - began) * 1000))
                 if reply.status == 200:
-                    return await self._answer(reply.data, latency_ms)
-            refused(reply.error, latency_ms)
+                    return await self._answer(model, reply.data, latency_ms)
+            journal.refused(model, reply.error, latency_ms)
             if reply.status == 429 and not await self._is_per_minute_limit():
                 self._stop(RunStopped(QUOTA_STOP))
                 raise RequestFailed(reply.error)
+            if tries_left and model == settings.model and self._has_backup(settings) and (
+                reply.status is None or reply.status in MODEL_FAILURES
+            ):
+                self._mark_failed(model)
+                continue
             if reply.status is not None and reply.status not in RETRIED_STATUSES:
                 self._stop(self._fatal(reply))
                 raise RequestFailed(reply.error)
-            if wait is not None:
-                await self._sleep(self._wait_before_retry(reply, wait))
+            if tries_left:
+                await self._sleep(self._wait_before_retry(reply, next(waits)))
         self._stop(RunStopped(
             f"stopped: a model did not answer after 3 tries ({reply.error}). Try again later, "
             "or choose another free model in the configuration."
         ))
         raise RequestFailed(reply.error)
+
+    def _has_backup(self, settings: RoleSettings) -> bool:
+        return (settings.backup_model in self._listed
+                and settings.backup_model != settings.model)
+
+    def _model_for(self, settings: RoleSettings) -> str:
+        """The first model, or its backup once the first has failed in this run."""
+        backup = settings.backup_model
+        if backup and settings.model in self.failed_models and self._has_backup(settings):
+            return backup
+        return settings.model
+
+    def _mark_failed(self, model: str) -> None:
+        if model not in self.failed_models:
+            self.failed_models.append(model)
 
     async def _admit(self) -> None:
         """Wait for a turn, or refuse the request if the run has to stop."""
@@ -210,7 +258,7 @@ class OpenRouter:
     def _stop(self, reason: RunStopped) -> None:
         self.stopped = self.stopped or reason  # the first cause is the one to report
 
-    async def _answer(self, data: Any, latency_ms: int) -> ChatAnswer:
+    async def _answer(self, model: str, data: Any, latency_ms: int) -> ChatAnswer:
         generation_id = data.get("id")
         usage = _usage_from_chat(data.get("usage"))
         if usage is None and generation_id:
@@ -219,7 +267,9 @@ class OpenRouter:
             self._stop(RunStopped(COST_STOP))
         else:
             self.cost += usage.cost
-        return ChatAnswer(_content(data), generation_id, usage, latency_ms)
+        named = data.get("model")
+        return ChatAnswer(_content(data), model, named if isinstance(named, str) else None,
+                          generation_id, usage, latency_ms)
 
     async def _usage_from_generation(self, generation_id: str) -> Usage | None:
         reply = await self._send("GET", "/generation", params={"id": generation_id})
@@ -301,6 +351,16 @@ class OpenRouter:
         for account_id in set(ACCOUNT_ID.findall(text)):
             text = text.replace(account_id, "[account removed]")
         return text
+
+
+def _body(model: str, settings: RoleSettings, messages: list[dict[str, str]]) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "model": model, "messages": messages, "temperature": settings.temperature,
+        "max_tokens": settings.max_tokens,
+    }
+    if settings.hidden_reasoning is not None:
+        body["reasoning"] = {"enabled": settings.hidden_reasoning}
+    return body
 
 
 def _status_code(code: Any) -> int:

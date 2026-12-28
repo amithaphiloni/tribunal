@@ -6,6 +6,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from tribunal.record import Attempt, RunRecord, plain_decimal
+from tribunal.roles import kind_of
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS charge_sheets (
     id INTEGER PRIMARY KEY,
@@ -32,6 +35,7 @@ CREATE TABLE IF NOT EXISTS calls (
     kind TEXT NOT NULL,
     attempt INTEGER NOT NULL,
     model TEXT NOT NULL,
+    answered_model TEXT,
     prompt_version TEXT NOT NULL,
     generation_id TEXT,
     prompt_tokens INTEGER,
@@ -56,6 +60,9 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     try:
         con.row_factory = sqlite3.Row
         con.executescript(SCHEMA)
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(calls)")}
+        if "answered_model" not in columns:  # a database made before SPEC 0.9.0
+            con.execute("ALTER TABLE calls ADD COLUMN answered_model TEXT")
         con.execute("PRAGMA foreign_keys = ON")
         with con:
             yield con
@@ -92,11 +99,37 @@ def finish_run(con: sqlite3.Connection, *, run_id: str, status: str, finished_at
 
 def add_call(con: sqlite3.Connection, call: Mapping[str, Any]) -> None:
     con.execute(
-        "INSERT INTO calls (run_id, role, kind, attempt, model, prompt_version, generation_id, "
-        "prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, cost_usd, "
-        "latency_ms, valid, verdict, error, created_at) VALUES (:run_id, :role, :kind, :attempt, "
-        ":model, :prompt_version, :generation_id, :prompt_tokens, :completion_tokens, "
-        ":reasoning_tokens, :cached_tokens, :cost_usd, :latency_ms, :valid, :verdict, :error, "
-        ":created_at)",
+        "INSERT INTO calls (run_id, role, kind, attempt, model, answered_model, prompt_version, "
+        "generation_id, prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, "
+        "cost_usd, latency_ms, valid, verdict, error, created_at) VALUES (:run_id, :role, :kind, "
+        ":attempt, :model, :answered_model, :prompt_version, :generation_id, :prompt_tokens, "
+        ":completion_tokens, :reasoning_tokens, :cached_tokens, :cost_usd, :latency_ms, :valid, "
+        ":verdict, :error, :created_at)",
         dict(call),
     )
+
+
+def call_of_attempt(run: RunRecord, attempt: Attempt, role: str,
+                    verdict: str | None) -> dict[str, Any]:
+    """The row of an answer whose cost is known."""
+    usage = attempt.usage
+    return {
+        "run_id": run.run_id, "role": role, "kind": kind_of(role), "attempt": attempt.number,
+        "model": attempt.model, "answered_model": attempt.answered_model,
+        "prompt_version": run.roles[role].prompt.version, "generation_id": attempt.generation_id,
+        "prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens,
+        "reasoning_tokens": usage.reasoning_tokens, "cached_tokens": usage.cached_tokens,
+        "cost_usd": plain_decimal(usage.cost), "latency_ms": attempt.latency_ms,
+        "valid": int(attempt.valid), "verdict": verdict, "error": attempt.error,
+        "created_at": attempt.created_at,
+    }
+
+
+def call_outside_budget(run: RunRecord, request: Mapping[str, Any]) -> dict[str, Any]:
+    """The row of a request without figures (`requests_outside_budget`, C.2)."""
+    return {
+        **request, "run_id": run.run_id, "kind": kind_of(request["role"]),
+        "prompt_version": run.roles[request["role"]].prompt.version,
+        "prompt_tokens": None, "completion_tokens": None, "reasoning_tokens": None,
+        "cached_tokens": None, "cost_usd": None, "valid": 0, "verdict": None,
+    }

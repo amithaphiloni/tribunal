@@ -28,7 +28,6 @@ from tribunal.record import (
     RunRecord,
     dump_json,
     iso_time,
-    plain_decimal,
     run_id_at,
     write_text,
 )
@@ -79,6 +78,11 @@ def run_case(
         quota_checked=False,
         started_at=iso_time(started),
         roles={role: RoleRecord(role, config.roles[role], prompts[role]) for role in ROLES},
+        charge_sheet={
+            "defendant": charge_sheet["case"]["defendant"],
+            "act": charge_sheet["case"]["what_happened"],
+            "question": charge_sheet["case"]["question"],
+        },
     )
     case = _Case(
         charge_sheet=charge_sheet, case_file=case_file, tasks=load_tasks(repo_root),
@@ -106,6 +110,7 @@ class _Case:
                   sleep: Callable[[float], Awaitable[None]]) -> RunResult:
         async with httpx.AsyncClient(transport=transport, timeout=REQUEST_TIMEOUT) as http:
             self.client = OpenRouter(http, api_key, sleep, self.clock)
+            self.record.failed_models = self.client.failed_models  # one list, filled as it runs
             try:
                 self.record.quota_checked = await self.client.preflight(
                     config, self._prompt_chars(),
@@ -153,38 +158,28 @@ class _Case:
         original = self._messages(role)
         messages = original
         for number in range(1, MAX_ATTEMPTS + 1):
-            body = {
-                "model": entry.settings.model, "messages": messages,
-                "temperature": entry.settings.temperature, "max_tokens": entry.settings.max_tokens,
-            }
-            self.client.raise_if_stopped()
-            raw = self.run_dir / "raw"
-            write_text(raw / f"{role}.{number}.request.json", dump_json(body))
-            response_file = raw / f"{role}.{number}.response.json"
-
-            def save(text: str, path: Path = response_file) -> None:
-                write_text(path, text)
-
-            def refused(error: str, latency_ms: int, number: int = number) -> None:
-                self._store_call(role, number, None, error, None, latency_ms)
-
-            answer = await self.client.chat(body, save, refused)
+            answer = await self.client.chat(
+                entry.settings, messages, _AttemptJournal(self, role, number)
+            )
             entry.answers = number
             if answer.usage is None:
-                self._store_call(role, number, answer, COST_STOP, None, answer.latency_ms)
+                self.store_outside_budget(role, number, answer.model, COST_STOP,
+                                          answer.latency_ms, answer)
                 self.client.raise_if_stopped()
                 return
             violations = validate_answer(kind, answer.text)
             valid = not violations
-            entry.attempts.append(
-                Attempt(number, answer.generation_id, answer.usage, answer.latency_ms, valid)
+            attempt = Attempt(
+                number, answer.generation_id, answer.usage, answer.latency_ms, valid,
+                answer.model, answer.answered_model, "; ".join(violations) or None,
+                iso_time(self.clock()),
             )
+            entry.attempts.append(attempt)
             verdict = parse_answer(answer.text).section("Verdict") if valid else None
-            self._store_call(role, number, answer, "; ".join(violations) or None, verdict,
-                             answer.latency_ms)
+            self._store(database.call_of_attempt(self.record, attempt, role, verdict))
             if valid:
                 entry.output = answer.text.strip()
-                write_text(raw / f"{role}.md", entry.output + "\n")
+                write_text(self.run_dir / "raw" / f"{role}.md", entry.output + "\n")
                 return
             messages = [*original, *_repair(answer.text, violations)]
 
@@ -257,28 +252,44 @@ class _Case:
                     stop_reason=self.record.stop_reason,
                 )
 
-    def _store_call(self, role: str, number: int, answer: ChatAnswer | None, error: str | None,
-                    verdict: str | None, latency_ms: int) -> None:
+    def store_outside_budget(self, role: str, number: int, model: str, error: str,
+                             latency_ms: int, answer: ChatAnswer | None = None) -> None:
+        """Record a request whose figures are unknown: no answer, or no cost (C.2, D)."""
+        request = {
+            "role": role, "attempt": number, "model": model,
+            "answered_model": answer.answered_model if answer else None,
+            "generation_id": answer.generation_id if answer else None,
+            "error": error, "latency_ms": latency_ms, "created_at": iso_time(self.clock()),
+        }
+        self.record.outside_budget.append(request)
+        self._store(database.call_outside_budget(self.record, request))
+
+    def _store(self, call: Mapping[str, Any]) -> None:
         """One row for one request sent, answered or not (H.6)."""
-        if self.db_path is None:
-            return
-        entry = self.record.roles[role]
-        usage = answer.usage if answer else None
-        with database.connect(self.db_path) as con:
-            database.add_call(con, {
-                "run_id": self.record.run_id, "role": role, "kind": kind_of(role),
-                "attempt": number, "model": entry.settings.model,
-                "prompt_version": entry.prompt.version,
-                "generation_id": answer.generation_id if answer else None,
-                "prompt_tokens": usage.prompt_tokens if usage else None,
-                "completion_tokens": usage.completion_tokens if usage else None,
-                "reasoning_tokens": usage.reasoning_tokens if usage else None,
-                "cached_tokens": usage.cached_tokens if usage else None,
-                "cost_usd": plain_decimal(usage.cost) if usage else None,
-                "latency_ms": latency_ms,
-                "valid": int(error is None), "verdict": verdict, "error": error,
-                "created_at": iso_time(self.clock()),
-            })
+        if self.db_path is not None:
+            with database.connect(self.db_path) as con:
+                database.add_call(con, call)
+
+
+@dataclass(frozen=True)
+class _AttemptJournal:
+    """Writes one attempt's requests and replies to the run folder and the database."""
+
+    case: _Case
+    role: str
+    number: int
+
+    def _file(self, part: str) -> Path:
+        return self.case.run_dir / "raw" / f"{self.role}.{self.number}.{part}.json"
+
+    def sent(self, body: Mapping[str, Any]) -> None:
+        write_text(self._file("request"), dump_json(body))
+
+    def received(self, text: str) -> None:
+        write_text(self._file("response"), text)
+
+    def refused(self, model: str, error: str, latency_ms: int) -> None:
+        self.case.store_outside_budget(self.role, self.number, model, error, latency_ms)
 
 
 def _repair(answer: str, violations: list[str]) -> list[Message]:

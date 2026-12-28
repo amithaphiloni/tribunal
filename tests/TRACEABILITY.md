@@ -148,3 +148,6 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | SPEC | Tests |
 |---|---|
 | Criterion 16, N.6: no account ID in any saved file or message | `tests/test_account_id.py` |
+| Criterion 14, E, F: when the backup steps in, when it never does, the 21 requests, unlisted and paid models | `tests/test_backup_models.py` |
+| C.1, C.2, D, H.6: the model that really answered, requests outside the budget, an older database | `tests/test_backup_models.py` |
+| G, pitfall 21: hidden reasoning off, and recorded | `tests/test_backup_models.py` |

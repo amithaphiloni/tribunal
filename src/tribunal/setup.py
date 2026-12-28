@@ -34,12 +34,16 @@ class _Strict(BaseModel):
 
 class RoleOverride(_Strict):
     model: str | None = None
+    backup_model: str | None = None
+    hidden_reasoning: bool | None = None
     temperature: float | None = Field(default=None, ge=0, le=2)
     max_tokens: int | None = Field(default=None, gt=0)
 
 
 class Defaults(_Strict):
     model: str | None = None
+    backup_model: str | None = None
+    hidden_reasoning: bool | None = None
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=1500, gt=0)
 
@@ -54,6 +58,8 @@ class ConfigFile(_Strict):
 @dataclass(frozen=True)
 class RoleSettings:
     model: str
+    backup_model: str | None
+    hidden_reasoning: bool | None  # None: nothing is sent about it
     temperature: float
     max_tokens: int
 
@@ -106,6 +112,8 @@ def load_config(path: Path) -> Config:
             )
         roles[role] = RoleSettings(
             model=model,
+            backup_model=own.backup_model or parsed.defaults.backup_model,
+            hidden_reasoning=_first(own.hidden_reasoning, parsed.defaults.hidden_reasoning),
             temperature=_first(own.temperature, parsed.defaults.temperature),
             max_tokens=_first(own.max_tokens, parsed.defaults.max_tokens),
         )

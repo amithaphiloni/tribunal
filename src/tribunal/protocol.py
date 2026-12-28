@@ -43,6 +43,15 @@ def missing_ruling(record: RunRecord, judge: str) -> str:
     return INTERRUPTED_RULING
 
 
+def backup_note(record: RunRecord) -> str:
+    """Which roles a backup model answered for; empty if none (C.1)."""
+    roles = [role for role in ROLES if record.roles[role].answered_by_backup]
+    if not roles:
+        return ""
+    return (f"The first model failed, so its backup answered for: {', '.join(roles)}. "
+            "The reasons are in `run.json`.")
+
+
 def render_markdown(record: RunRecord) -> str:
     parts = [
         f"# Protocol of case {record.case_id}",
@@ -56,9 +65,10 @@ def render_markdown(record: RunRecord) -> str:
         "\n".join([
             "| Role | Model | Prompt version |",
             "|---|---|---|",
-            *(f"| {role} | {record.roles[role].settings.model} "
+            *(f"| {role} | {record.roles[role].shown_model} "
               f"| {record.roles[role].prompt.version} |" for role in ROLES),
         ]),
+        *([note] if (note := backup_note(record)) else []),
     ]
     if record.status != "aborted":
         parts += ["## The Bench", _bench_table(record), "## Rulings"]
@@ -151,6 +161,7 @@ def render_html(record: RunRecord) -> str:
     return _pages.get_template("protocol.html.j2").render(
         record=record,
         budget=record.budget_json(),
+        backup_note=backup_note(record).replace("`", ""),
         judges=[] if record.status == "aborted" else judge_views(record),
         arguments=argument_views(record),
         bench_rows=BENCH_ROWS,
