@@ -1,0 +1,13 @@
+## Verdict
+JUSTIFIED
+## Main principle
+Power comes from people acting together, and violence may be justified only as a tightly limited act to stop a disaster when no shared political space remains; each person must answer for their own choices and for what they made possible.
+## Reasons
+1. Daenerys had destroyed King’s Landing after the bells rang, ordered the execution of surrendered soldiers through Grey Worm, and announced she would repeat such conquests elsewhere, while alone controlling Drogon, the Unsullied, and the Dothraki, so she was ruling through violence and terror rather than through any shared political life in which many voices could count [F1][F2][F3][F4].
+2. Jon personally pleaded for mercy and for sparing Tyrion and opponents, and Daenerys refused, showing that speech, disagreement, and public judgment were no longer open paths to stop her; with no trial, no restraining institution, and no realistic way to arrest her while she alone commanded dragon and armies, Jon’s killing was a tightly limited act aimed at preventing further mass killing rather than an act to replace politics with his own rule [F5][F6][F1].
+3. Jon thought and judged for himself after seeing the destruction and hearing her plans, rather than simply obeying Tyrion or hiding behind a role, and he gained nothing from her death, having repeatedly said he did not want the throne [F5][F6][F7].
+4. Daenerys’s earlier liberation of enslaved people and her fight against the Army of the Dead do not cancel her later mass murder and stated intent to repeat it, and each person remains responsible for what they made possible [F2][F4][F8].
+## Strongest objection
+Jon killed an unarmed woman who was not attacking him, without trial, warning, or any attempt to restrain her, acting as private executioner on his own guess about future harm rather than on an attack already under way [F6]. This is answered by the fact that Daenerys had already carried out mass murder at King’s Landing and announced more of it, while no public process or institution remained that could restrain her, and Jon had no realistic alternative because she alone controlled Drogon and the armies; his act was narrowly aimed at stopping imminent disaster, not at seizing power or shutting out politics [F1][F2][F4][F5][F6][F7].
+## Doubt
+Guess: If Jon could have publicly denounced Daenerys and reliably rallied the Unsullied or Dothraki against her before she ordered another attack, then restraint or removal without killing might have worked, but this depends on whether they would follow him over her and whether she would order Drogon to strike first [F1][F6].

@@ -563,7 +563,7 @@ assumption A6 (free models follow the format), still wait for the first complete
 
 ## 2026-12-28: Phase 3c, a public website (eighth turn of the spiral)
 
-*Status: decisions and spec written. The build waits for the human's OK on the models and the plan.*
+*Status: being built. The backup models work and a real run is complete; the website is next.*
 
 ### Intent
 Turn the Tribunal into a public website that can run a full live trial, as the lecturer asked, and
@@ -590,6 +590,23 @@ Reason: stopped: a model did not answer after 3 tries (HTTP 429: Provider return
   contain the OpenRouter account ID.
 
 Over both runs this model refused **24 of 24 requests**, a week apart.
+
+### The third real run: complete, three verdicts
+After the backup models were built and all checks passed, the human asked for one more run, started
+once. At 12:36 UTC it completed in 22 seconds with exit code 0. It is committed in
+`runs/2026-12-28T12-36-10Z/`.
+
+| | Judge A, Duty and Right | Judge B, Harm and Liberty | Judge C, Power and Responsibility |
+|---|---|---|---|
+| Verdict | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+
+- **7 requests, 7 valid answers**, each at the first attempt. Nemotron 3.5 Super VL answered for every
+  role, so **the backup model was not used**. It has still only been tested with the fake model.
+- 25,549 tokens in, 3,400 out, 0 hidden reasoning tokens, cost 0.
+- `tribunal check` with the database: **G1 to G9 pass**. G8 notes 7 points that may hold a prediction
+  without `Guess:`. That is a remark for the human reader, not a failure (Appendix J).
+- The folder was searched for a key, an account ID, a name, an e-mail address and a computer path
+  before it was committed. None was found.
 
 ### Spec
 **0.8.0, before the code.** The human's decisions and the lecturer's answers are in SPEC, FRAMING

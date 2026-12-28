@@ -1,0 +1,12 @@
+## Verdict
+JUSTIFIED
+## Main principle
+Force is justified to stop harm to others when no realistic option short of killing remains, and the likely results for everyone, counted fairly, favor acting rather than waiting.
+## Reasons
+1. Daenerys had just burned King’s Landing after the bells rang, kept her forces attacking, and executed surrendered soldiers under her authority, proving she would kill civilians and combatants on a massive scale [F2][F3][S8E5]. She then publicly said she would “liberate” other lands in the same way, making further massacres likely and imminent rather than abstract [F4][S8E6]. Waiting would almost certainly have produced more death, and Jon knew that Drogon, the Unsullied, and the Dothraki answered only to her [F1].
+2. Jon asked her to spare Tyrion and show mercy to opponents, and she refused [F5]. Because she alone commanded the dragon and the armies, arrest, restraint, negotiation, or public opposition were not realistic ways to stop her at that moment [F1][F6]; failure or delay would have left her free to order the next attack at once [Guess: based on her sole control of Drogon and her forces [F1] and her stated intent to keep conquering [F4]]. Killing her was therefore a last resort, not a first choice [F5][F6].
+3. The killing itself risked revenge, disputes over the throne, and weaker standards against private execution [F6][F7], but Daenerys’s personal rule already concentrated overwhelming force in one person with no accountable institutions [F1][F2][S8E6], so leaving her in place posed a continuing and larger threat to people’s safety and liberty than the act itself [Guess: based on her announced plans [F4] and her demonstrated willingness to burn a surrendered city [F2]].
+## Strongest objection
+Jon killed an unarmed woman who was not attacking him, without trial, warning, or any attempt to restrain her first, and he acted on his own private authority rather than any public process [F6][F7]. Answer: Daenerys’s recent massacre and stated plans made further mass killing very likely and imminent [F2][F4], and because she alone controlled Drogon and the armies, no alternative short of killing was realistically available at that moment [F1][F5][F6]; waiting for a process she did not recognize would have allowed more killing [F2][F4].
+## Doubt
+Guess: If Jon had a realistic chance to restrain or arrest her in the throne room without triggering an immediate order from her to Drogon or the Unsullied, then killing her would not have been necessary and the verdict would flip [F1][F6].
