@@ -66,6 +66,7 @@ src/tribunal/             the code; public names = SPEC App. N; web.py is a plac
   setup.py                reads and checks config, prompts, charge sheet, before anything is sent
   openrouter.py           the only network code: limits, retries, quota, cost
   core.py                 one run: 4 advocates, 3 judges, repairs, files, database
+  database.py history.py  the SQLite index; rebuilding it from the run folders at startup
   protocol.py gates.py    the protocol (plain code, no model); G1-G9 on a finished run
 tests/                    from the SPEC, fake LLM (tests/fakes.py); TRACEABILITY.md maps spec → tests
 runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen runs committed)

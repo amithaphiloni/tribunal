@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.9.0** (Phase 3c, ninth turn of the spiral: a public website with a read-only
+Spec version **0.9.1** (Phase 3c, ninth turn of the spiral: a public website with a read-only
 case, and backup models for models that fail). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
@@ -687,6 +687,8 @@ The run folder stays the evidence. The database must agree with it (gate G6).
   outside the budget, from `run.json`, `budget.json` and `raw/`. It never deletes or changes a run that is
   already there. On Render the database starts empty, so this rebuilds all of it. The rebuilt rows
   pass G6. A folder that cannot be read is skipped with a line in the log, and the site still starts.
+  A folder counts as unreadable if a file is missing or damaged, if its totals do not match its
+  attempts, if its name is not its run ID, or if the run never finished.
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - A `runs` row that already exists keeps its `charge_sheet_id`, so a case from the website has
@@ -817,6 +819,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.0 | Public mode: a read-only case, 21 free requests (criterion 18, Part 3, H.1, H.4.1, H.5, pitfall 23). The limits and the warning for visitors' text, added in 0.8.0, are gone | The human's decision. Without visitors' text there is nothing to limit, hide or moderate, and the local version keeps its form and its tests |
 | 0.9.0 | `hidden_reasoning` replaces `thinking` and is recorded in `run.json`; `requests_outside_budget` replaces `refused_requests`; attempts also record `error` and `created_at` (C.2, D, G) | The setting changes the answers, so the evidence must show it. The rebuilt database needs the other fields |
 | 0.9.0 | A Content-Security-Policy on every page (H.5) | The pages are now public and show text written by models |
+| 0.9.1 | What counts as an unreadable run folder (H.6), and a public name for the rebuilding (N.5.1) | A half-written or damaged run must not appear as a real case, and the tests need a name to call |
 
 ## M. Prompt file format
 
@@ -926,6 +929,10 @@ api_key, transport=None, sleep=None, clock=None, run_in_background=True) -> Fast
 - In HTML pages (the case page and `protocol.html`), each ruling sits in an element with
   `data-ruling="A"`, `"B"` or `"C"`, and every piece of agent text in an element with
   `data-agent="<role>"`. G5 uses these marks as it uses the comments of C.1.
+
+N.5.1 **Rebuilding.** `tribunal.history.add_missing_runs(runs_dir, db_path, *, repo_root) ->
+list[str]` does the rebuilding of H.6 and returns the IDs of the runs it added, oldest first. The
+website calls it when it starts, before it looks for interrupted runs.
 
 N.6 **The fake LLM.** The tests replace the network with `httpx.MockTransport`, which is part
 of httpx, so no library is added. The client calls only these endpoints, under
