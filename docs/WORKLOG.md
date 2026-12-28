@@ -560,3 +560,42 @@ assumption A6 (free models follow the format), still wait for the first complete
 2. **The first complete real run.** When to try again, and whether to use another free model if the
    provider still refuses.
 3. **The deadline.** FRAMING A7 says that none is known. The lecturer gave 18 January 2027, 23:59.
+
+## 2026-12-28: Phase 3c, a public website (eighth turn of the spiral)
+
+*Status: decisions and spec written. The build waits for the human's OK on the models and the plan.*
+
+### Intent
+Turn the Tribunal into a public website that can run a full live trial, as the lecturer asked, and
+make a run survive a model that is rate-limited.
+
+### The second real run: stopped, no verdicts
+The human asked for one real run, started once. `uv run tribunal run` on `main` (`0747ef9`), at
+12:19 UTC, ended after 31 seconds:
+
+```
+Status: aborted
+Reason: stopped: a model did not answer after 3 tries (HTTP 429: Provider returned error). Try again later, or choose another free model in the configuration.
+```
+
+- **Why:** the same cause as on 21 December. All 4 saved replies name Google AI Studio, the
+  provider of Gemma 4 31B (free), at a limit it shares among many users
+  (`upstream_provider_shared_pool`). It was not our daily quota.
+- **What was sent:** 12 requests, all refused. No advocate and no judge answered. Cost 0.
+- **What was recorded:** all 12 requests are in the database, 3 per advocate. That is the rule that
+  SPEC 0.7.0 added.
+- `tribunal check` with the database: G4, G5, G6, G7 and G9 pass; G1, G2, G3 and G8 fail, each with
+  "has no accepted answer". That is right: a run without answers must not look like a passed one.
+- The folder `runs/2026-12-28T12-19-50Z` is not committed. It holds no verdicts, and its replies
+  contain the OpenRouter account ID.
+
+Over both runs this model refused **24 of 24 requests**, a week apart.
+
+### Spec
+**0.8.0, before the code.** The human's decisions and the lecturer's answers are in SPEC, FRAMING
+and CLAUDE.md. The "no hosting" rule is replaced. The reasons are in SPEC Appendix L.
+
+### Context
+The lecturer's answers of 28 December (listed in the Phase 3b entry); the saved replies; Render's
+docs (free plan, ports, `render.yaml`) and OpenRouter's docs and public model list, all read on
+2026-12-28.
