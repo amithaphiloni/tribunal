@@ -315,6 +315,7 @@ Every piece of agent text in the protocol, including the Bench cells, sits betwe
 block, with the text "No valid ruling (failed after 3 attempts)" outside any mark.
 If the judges were never called, because an advocate gave no valid argument, the text is
 "No valid ruling (not heard: an advocate gave no valid argument)", since no judge failed.
+If the run was interrupted first, the text is "No valid ruling (the run was interrupted)".
 A run that was aborted has no Bench and no Rulings: the header gives the stop reason, then
 any arguments already heard.
 
@@ -567,6 +568,7 @@ The run folder stays the evidence. The database must agree with it (gate G6).
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - A `runs` row that already exists keeps its `charge_sheet_id`, so a case from the website has
   one `charge_sheets` row, not two.
+- A run never writes into a run folder that already exists: that is a setup error (exit 3).
 - `calls.error` is null for a valid answer, the violations joined by "; " for an invalid one,
   "HTTP <status>: <message>" for a failed request, "timeout: no answer" for a timeout,
   "connection failed" when OpenRouter could not be reached, and "cost not reported" for an
@@ -602,6 +604,8 @@ Details of J:
   that have at least 20 words (B.4). A judge's saved requests must contain no such paragraph
   of another judge's output; an advocate's must contain none of another advocate's output.
   Shared short lines, such as `## Doubt` or a verdict, are below the limit and never match.
+- G4 fails when there are no saved requests, or when an answer has none: what cannot be
+  checked must not pass.
 - G5 counts exactly 3 elements with `data-ruling`. Bench cells carry `data-bench="A"` (B, C)
   and `data-agent`, never `data-ruling`.
 - A role without an accepted output fails G1, G2, G3 and G8 where they apply to it: an
