@@ -1,0 +1,49 @@
+/* A court record: paper and ink, a reading serif, three equal columns (SPEC Appendix I). */
+:root { --paper: #f7f4ec; --ink: #201d18; --faded: #5d564a; --rule: #b9b09c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.55 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+main { max-width: 76rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.25; font-weight: 600;
+  max-width: 34em; margin: .4rem 0 1.4rem; text-wrap: balance; }
+h2 { font-size: 1.3rem; font-weight: 600; margin: 3rem 0 1rem; padding-top: .6rem;
+  border-top: 3px double var(--ink); }
+h3 { font-size: 1.1rem; margin: 0 0 .8rem; }
+h3 span, .bench thead span { display: block; font-weight: 400; font-style: italic;
+  color: var(--faded); }
+h4 { font-size: 1rem; font-style: italic; font-weight: 600; margin: 1.2rem 0 .25rem; }
+p, ol, ul { margin: 0 0 .7rem; }
+ol, ul { padding-left: 1.4rem; }
+code { font-size: .9em; }
+.docket { color: var(--faded); margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin: 0; }
+.facts dt { color: var(--faded); font-size: .9rem; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .8rem .55rem 0; }
+tbody tr, tfoot tr { border-top: 1px solid var(--rule); }
+.bench { table-layout: fixed; min-width: 44rem; }
+.bench tbody th, .bench thead td { width: 8.5rem; font-weight: 400; font-style: italic;
+  color: var(--faded); }
+.bench p { margin: 0; }
+.verdict { font-weight: 700; font-size: 1.12rem; }
+.columns { display: grid; gap: 2rem; }
+.columns article { min-width: 0; overflow-wrap: break-word; }
+.missing { border-left: 3px solid var(--ink); padding-left: .8rem; font-style: italic; }
+.ledger { font-variant-numeric: tabular-nums; font-size: .95rem; min-width: 46rem; }
+.ledger tfoot { font-weight: 700; }
+.closing { margin-top: 3rem; padding-top: 1rem; border-top: 3px double var(--ink);
+  font-style: italic; }
+@media (min-width: 60rem) {
+  .columns.three { grid-template-columns: repeat(3, 1fr); }
+  .columns.three article + article { border-left: 1px solid var(--rule); padding-left: 2rem; }
+}
+@media (min-width: 46rem) { .columns.two { grid-template-columns: repeat(2, 1fr); } }
+@media print {
+  body { background: #fff; font-size: 10pt; }
+  main { max-width: none; padding: 0; }
+  .wide { overflow: visible; }
+  .bench, .ledger { min-width: 0; }
+  h2, h3, h4 { break-after: avoid; }
+}

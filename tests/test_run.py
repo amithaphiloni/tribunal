@@ -94,12 +94,6 @@ from support import (
     write_text,
 )
 
-pytestmark = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3a: written from the SPEC before the code",
-)
-
-
 # --------------------------------------------------------------------- helpers
 
 
