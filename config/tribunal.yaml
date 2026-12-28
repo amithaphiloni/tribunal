@@ -1,0 +1,19 @@
+# Which model plays each role (docs/SPEC.md, Appendix G).
+# Model IDs live only in this file. The human chooses them.
+
+schema_version: 1
+cost_cap_usd: 0.00   # 0 = free models only
+
+defaults:            # used by every role unless overridden below
+  model: "google/gemma-4-31b-it:free"   # REQUIRED: a free OpenRouter model ID
+  temperature: 0.7
+  max_tokens: 1500
+
+roles:               # per-role overrides, such as  judge_a: {model: ...}
+  jon: {}
+  tyrion: {}
+  daenerys: {}
+  grey_worm: {}
+  judge_a: {}
+  judge_b: {}
+  judge_c: {}

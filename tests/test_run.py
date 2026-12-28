@@ -94,12 +94,6 @@ from support import (
     write_text,
 )
 
-pytestmark = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3a: written from the SPEC before the code",
-)
-
-
 # --------------------------------------------------------------------- helpers
 
 
@@ -1240,7 +1234,97 @@ def test_a_failed_request_is_recorded_as_http_status_and_message(tmp_path: Path)
     assert error.startswith("HTTP 404: ")
     assert message in error
     assert rows[0]["verdict"] is None
-    assert rows[0]["valid"] == 0
+    assert_no_answer_row(rows[0], attempt=1)
+    # SPEC 0.6.0: a request without an answer is not in budget.json.
+    assert agent(budget(run_dir_of(result)), "judge_b")["attempts"] == []
+
+
+def assert_no_answer_row(row: dict[str, Any], *, attempt: int) -> None:
+    """H.6 (0.7.0): a request that got no answer has a calls row with the attempt it
+    belongs to, valid = 0, a null generation_id and null tokens and cost."""
+    assert row["attempt"] == attempt
+    assert row["valid"] == 0
+    assert row["generation_id"] is None
+    for column in ("prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens",
+                   "cost_usd"):
+        assert row[column] is None, column
+
+
+def test_a_retried_request_has_a_calls_row_but_no_budget_entry(tmp_path: Path) -> None:
+    # H.6 (0.7.0): one calls row per request. A 503 that is retried is not an attempt:
+    # its row belongs to attempt 1, and budget.json holds only the answered request.
+    fake = FakeOpenRouter()
+    fake.script("jon", http_error(503, "fake overload"))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "complete"
+    db = tmp_path / "tribunal.db"
+    rows = db_query(db, "SELECT * FROM calls WHERE role = ? ORDER BY id", ("jon",))
+    assert len(rows) == 2
+    failed = [r for r in rows if r["generation_id"] is None]
+    answered = [r for r in rows if r["generation_id"] is not None]
+    assert len(failed) == 1
+    assert len(answered) == 1
+    assert_no_answer_row(failed[0], attempt=1)
+    assert failed[0]["error"].startswith("HTTP 503: ")
+    assert "fake overload" in failed[0]["error"]
+    assert answered[0]["attempt"] == 1
+    assert answered[0]["generation_id"] == fake.response_id("jon", 2)
+    assert answered[0]["valid"] == 1
+    run_dir = run_dir_of(result)
+    attempts = agent(budget(run_dir), "jon")["attempts"]
+    assert [a["generation_id"] for a in attempts] == [fake.response_id("jon", 2)]
+    assert run_json(run_dir)["roles"]["jon"]["attempts"] == 1
+
+
+def test_a_timeout_is_recorded_as_timeout_in_the_calls_table(tmp_path: Path) -> None:
+    # H.6 (0.7.0): calls.error is "timeout: no answer" for a timeout. Three timeouts are
+    # three requests without an answer, all for attempt 1; the run is aborted (E).
+    fake = FakeOpenRouter()
+    fake.script("jon", timeout(), timeout(), timeout(), GOOD["jon"])
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "aborted"
+    assert result.exit_code == 2
+    rows = db_query(tmp_path / "tribunal.db", "SELECT * FROM calls WHERE role = ?", ("jon",))
+    assert len(rows) == 3
+    for row in rows:
+        assert_no_answer_row(row, attempt=1)
+        assert row["error"] == "timeout: no answer"
+    assert agent(budget(run_dir_of(result)), "jon")["attempts"] == []
+
+
+def test_every_request_of_a_rate_limited_run_is_in_the_database(tmp_path: Path) -> None:
+    # H.6 (0.7.0), as on 21 December 2026: the provider refuses all four advocates while
+    # free requests are left, so requests are retried until one advocate has had 3 tries.
+    # As many rows as requests sent (12 on that day), not one row per attempt.
+    fake = FakeOpenRouter()
+    for role in ADVOCATES:
+        fake.script(role, *[http_error(429, "Provider returned error")] * 3)
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "aborted"
+    assert fake.chat_count() > len(ADVOCATES), "some requests were retried"
+    rows = db_query(tmp_path / "tribunal.db", "SELECT * FROM calls")
+    assert len(rows) == fake.chat_count()
+    for role in ADVOCATES:
+        mine = [r for r in rows if r["role"] == role]
+        assert len(mine) == fake.chat_count(role)
+        for row in mine:
+            assert_no_answer_row(row, attempt=1)
+            assert row["error"] == "HTTP 429: Provider returned error"
+            assert isinstance(row["latency_ms"], int)
+        assert agent(budget(run_dir_of(result)), role)["attempts"] == []
+
+
+def test_the_request_that_meets_the_daily_quota_is_in_the_database(tmp_path: Path) -> None:
+    # H.6 and E (0.7.0): a request refused by the daily quota is never retried, and it is
+    # still a request that was sent.
+    fake = FakeOpenRouter()
+    fake.script("jon", http_error(429, "daily limit", then_key=0))
+    result = run_with_fake(tmp_path, fake)
+    assert result.stop_reason == QUOTA_STOP
+    rows = db_query(tmp_path / "tribunal.db", "SELECT * FROM calls WHERE role = ?", ("jon",))
+    assert len(rows) == 1
+    assert_no_answer_row(rows[0], attempt=1)
+    assert rows[0]["error"] == "HTTP 429: daily limit"
 
 
 def test_unreported_cached_tokens_are_null_not_zero(tmp_path: Path) -> None:
@@ -1297,12 +1381,16 @@ def test_a_runs_row_that_already_has_the_run_id_is_updated(tmp_path: Path) -> No
         "stop_reason) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (given, row["charge_sheet_id"], "running", "2026-12-22T09:00:00Z", None, "", None),
     )
+    sheets_before = db_query(db, "SELECT id FROM charge_sheets")
     second = run_with_fake(tmp_path, FakeOpenRouter(), run_id=given)
     assert second.status == "complete"
     rows = db_query(db, "SELECT * FROM runs WHERE id = ?", (given,))
     assert len(rows) == 1
     assert rows[0]["status"] == "complete"
     assert Path(rows[0]["run_dir"]).name == given
+    # SPEC 0.6.0, H.6: the existing row keeps its charge sheet; no new charge_sheets row.
+    assert rows[0]["charge_sheet_id"] == row["charge_sheet_id"]
+    assert db_query(db, "SELECT id FROM charge_sheets") == sheets_before
     calls = db_query(db, "SELECT * FROM calls WHERE run_id = ?", (given,))
     assert len(calls) == 7
 

@@ -398,6 +398,9 @@ def test_the_page_reader_finds_bench_cells() -> None:
     assert o.bench_cells == [("A", "judge_a", None), ("B", "judge_b", None),
                              ("C", "judge_c", "C")]
     assert o.ruling_order == ["C"]
+    assert o.bench_text("A") == "NOT JUSTIFIED"
+    assert o.bench_text("B") == "JUSTIFIED"
+    assert o.bench_text("D") == ""
 
 
 def test_replace_in_raw_answer_changes_only_that_file(tmp_path: Path) -> None:
