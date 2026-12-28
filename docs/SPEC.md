@@ -644,6 +644,8 @@ Lesson 6: keep the questions alongside the answers.
 | Phase 3a plan: a test interface in the spec, tests from the spec by a separate agent, tests marked expected-to-fail until the code exists? | "saved, start phase 3a", after the plan was shown | 2026-12-21 |
 | Where does the OpenRouter key go? | The human created `.env` and saved the key there; the agent never saw it | 2026-12-21 |
 | Which account owns the OpenRouter account? | The human's main personal Google account (the rule for every service); no credits, no payment method | 2026-12-21 |
+| Phase 3b was built twice: which build? | Build on the cloud one and bring over the best of the laptop one in new commits; record every request, retries included; keep both older branches | 2026-12-28 |
+| Host the Tribunal publicly, as the lecturer asked on 28 December? | **Open.** The rule stays "no hosting" until the human decides, before Phase 3c | — |
 
 ## L. Change log
 

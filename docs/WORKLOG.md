@@ -433,6 +433,10 @@ protocol. 4. Gates. 5. Command line. 6. Break the code on purpose. 7. Stop for t
 **Not yet verified:** nothing has been sent to a real model. The OpenRouter facts in SPEC D, E and F
 and assumption A6 (free models follow the format) wait for the first real run.
 
+> **Correction (2026-12-28, later the same day):** this was true only of this build. On
+> 21 December the other build, on the human's laptop, had sent 12 requests to a real model. The
+> provider refused all of them, so no model has answered yet. See the next entry.
+
 ### The lecturer's answers of 28 December, and what they change
 | Answer | Effect here |
 |---|---|
@@ -451,3 +455,108 @@ and assumption A6 (free models follow the format) wait for the first real run.
 
 **Open for the human:** which free model to use; whether to run the first real case; where to host,
 and how to keep strangers from using up the free quota.
+
+## 2026-12-28: Phase 3b, two builds combined (seventh turn of the spiral)
+
+### Intent
+Phase 3b existed twice. Keep one version that has the best of both, without hiding that there
+were two.
+
+**Why there were two builds**
+- **The laptop build**, 21 December: branch `phase-3b-core`, 5 commits, last commit `67c94d3`. It
+  was never pushed, so GitHub did not have it.
+- **The cloud build**, 28 December: 9 commits, last commit `c03522f`, described in the entry
+  above. It was made in a cloud copy that started from `main` on GitHub, where the laptop's work
+  could not be seen. So the phase was built again from the same specification.
+
+The overlap was found when the cloud build was brought to the laptop. The human stopped the pull
+request and asked for a comparison first.
+
+**What was really sent to a model**
+
+On 21 December at 14:32 UTC the laptop build sent **12 requests** to Gemma 4 31B (free): 4
+advocates, 3 tries each, in 28 seconds. All 12 came back as HTTP 429, and **no model answered**.
+The saved replies name the cause: Google AI Studio, the model's provider, was "temporarily
+rate-limited upstream", at a limit shared among many users (`upstream_provider_shared_pool`). It
+was not this project's daily quota: the program read the quota after each refusal, and free
+requests were left. The cost was 0. The run ended as `aborted`, with no verdict, as it should.
+
+The run folder `runs/2026-12-21T14-32-04Z` stays on the laptop and is not committed. Its replies
+contain the OpenRouter account ID.
+
+### Spec
+**0.7.0, before the code.** Both builds had their own SPEC 0.6.0. Where they conflict:
+
+| Question | Laptop build | Cloud build | Decision |
+|---|---|---|---|
+| Rows in the `calls` table | one per request | one per attempt | One per request, retries included. Every request may use the free quota (the human's decision) |
+| Words for a timeout | the network library's message | "timeout: no answer" | "timeout: no answer". It can be tested exactly; the library's message can be empty or change |
+| What G6 compares | rows with a `generation_id` | rows with a cost | Rows with a cost. An answer whose cost is unknown is not in the budget |
+
+Three website details that only the laptop build had settled were brought over for Phase 3c.
+
+### Context
+Both branches, their tests and their worklog entries; the saved replies of 21 December. Each
+build was also run against the other build's tests.
+
+| | Laptop build | Cloud build |
+|---|---|---|
+| Its own tests | 469 passed, 30 xfailed | 487 passed, 29 xfailed |
+| The other build's new or changed tests | 19 of 24 failed | 4 failed, 489 passed |
+
+A few of the 19 differ only in wording. The others are real gaps, such as accepting an answer
+that holds the protocol's own marks, or passing G4 when the saved requests are missing.
+
+### Plan
+Build on the cloud version. Then five steps, each committed when finished: spec, tests, code,
+model, worklog. The human changed one thing: tests and code go in one commit, so that no commit
+has a failing test.
+
+### Execution
+| Commit | What | Draws on |
+|---|---|---|
+| `d5cf71e` | SPEC 0.7.0 | `b6cb0bb`, `09f5c64` |
+| `b7fe95d` | the laptop's tests, 2 new tests, and the code that records every request | `6793634`, `613c797` |
+| `fda90fb` | the model: Gemma 4 31B (free) | `67c94d3` |
+
+- The commits of the laptop build were not merged. Their content was brought over in new commits.
+- Neither older branch was changed or deleted.
+
+### Verification (commands and results)
+- **Tests before code:** the new tests were run on the old code first. **5 failed**, each because
+  requests were missing from the database. The clearest case: 9 requests sent, 1 row stored.
+- **After the change:** `uv run pytest -q` → **495 passed, 30 xfailed**. The 30 are the website
+  (Phase 3c). `uv run ruff check .` → All checks passed. `uv run mypy src` → no issues in 14
+  source files.
+- **Broken on purpose,** in throwaway copies:
+
+  | Break | Result |
+  |---|---|
+  | Refused requests are not recorded | 11 failed |
+  | Only the last try is recorded | 10 failed |
+  | Other words for a timeout | 2 failed |
+- **No existing test was weakened.** Every removed test line was compared with its replacement.
+  Two existing tests became stricter (the row of a failed request; the Bench on the case page).
+- **A mistake in a new test,** found on its first run and corrected before the commit: it expected
+  exactly 12 requests. A run stops as soon as one agent has used its 3 tries, so the number can be
+  lower. The test now compares the rows with the requests sent.
+- **A correction to a commit message:** `b7fe95d` says the 5 failing tests come from the laptop
+  build. 4 do; the fifth, the rate-limited run, was written in this step.
+
+**Not yet verified:** no real model has answered yet. The OpenRouter facts in SPEC D, E and F, and
+assumption A6 (free models follow the format), still wait for the first complete real run.
+
+### Audit trail: spec changes and why
+| # | Change | Why |
+|---|---|---|
+| 1 | SPEC 0.7.0 (D, E, H.2, H.4, H.4.1, H.6, J) | The two specs conflicted, and the code must follow one |
+| 2 | SPEC Appendix K | The model is chosen, the two builds are combined, and hosting is an open question |
+
+### Open decisions for the human
+1. **Hosting.** On 28 December the lecturer said that the Tribunal must be a publicly hosted,
+   working application. The project's rule is still "no hosting" (CLAUDE.md, FRAMING, SPEC Part 3
+   and H.5), and **it has not been changed**. To decide before Phase 3c: whether to host, where at
+   no cost, and how to keep strangers from using up the free quota.
+2. **The first complete real run.** When to try again, and whether to use another free model if the
+   provider still refuses.
+3. **The deadline.** FRAMING A7 says that none is known. The lecturer gave 18 January 2027, 23:59.
