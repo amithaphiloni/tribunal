@@ -61,6 +61,7 @@ docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
+render.yaml               how Render hosts the public site; the key is never in it
 pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
 src/tribunal/             the code; public names = SPEC App. N
   web.py templates/       the website: pages, limits, downloads, public and local mode
@@ -74,9 +75,9 @@ runs/<run_id>/            protocol.md/.html, budget.json, run.json, raw/ (chosen
 data/tribunal.db          local SQLite, git-ignored
 ```
 
-## Commands (`serve` is live from Phase 3c)
+## Commands
 - `uv run tribunal run`: one full case → `runs/<run_id>/` (uses the free quota)
-- `uv run tribunal serve`: the website at http://127.0.0.1:8000
+- `uv run tribunal serve`: the website at http://127.0.0.1:8000 (public mode only on Render)
 - `uv run tribunal check runs/<run_id>`: gates G1–G9
 - `uv run pytest -q`: tests with a fake LLM, no key or network
 - `uv run ruff check .` and `uv run mypy src`: lint and types

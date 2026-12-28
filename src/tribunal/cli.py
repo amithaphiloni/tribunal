@@ -6,13 +6,16 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import uvicorn
 
 from tribunal.core import run_case
 from tribunal.errors import SetupError
 from tribunal.gates import check_run
 from tribunal.setup import is_modified, read_yaml
+from tribunal.web import create_app
 
 SETUP_ERROR = 3
+RENDER_PORT = 10000  # Render's default when it sets no PORT
 KEY_NAME = "OPENROUTER_API_KEY"
 DATABASE = Path("data/tribunal.db")
 OFFICIAL_SHEET = Path("specs/charge_sheet.yaml")
@@ -74,5 +77,22 @@ def check(
 
 @app.command()
 def serve(port: Annotated[int, typer.Option("--port")] = 8000) -> None:
-    """Start the website on 127.0.0.1."""
-    raise NotImplementedError("Phase 3c")
+    """Start the website: on this computer only, or for everyone when hosted on Render."""
+    root = Path.cwd()
+    host = "127.0.0.1"
+    on_render = os.environ.get("RENDER") == "true"  # only Render sets it (SPEC H.7)
+    if on_render:
+        host = "0.0.0.0"  # noqa: S104 (Render needs it, and public mode is on)
+        port = int(os.environ.get("PORT") or RENDER_PORT)
+    try:
+        site = create_app(
+            repo_root=root, config_path=Path("config/tribunal.yaml"), runs_dir=Path("runs"),
+            db_path=DATABASE, api_key=read_key(root), public=on_render,
+        )
+    except SetupError as e:
+        typer.echo(f"Setup error: {e}", err=True)
+        raise typer.Exit(SETUP_ERROR) from e
+    if not on_render:
+        typer.echo(f"The Tribunal is at http://{host}:{port} (Ctrl+C stops it)")
+    # One process, whatever the host suggests: only then is one trial heard at a time.
+    uvicorn.run(site, host=host, port=port, workers=1)

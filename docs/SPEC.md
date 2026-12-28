@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.9.2** (Phase 3c, ninth turn of the spiral: a public website with a read-only
+Spec version **0.9.3** (Phase 3c, ninth turn of the spiral: a public website with a read-only
 case, and backup models for models that fail). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
@@ -710,7 +710,11 @@ H.7 **Hosting on Render** (its docs, read 2026-12-28).
 - `tribunal serve` listens on 127.0.0.1. Only when Render's own variable `RENDER` is `true` does it
   listen on `0.0.0.0` and on the port in `PORT`, as Render requires, and use public mode. There is
   no option to do this by hand.
-- One server process runs, so that "one trial at a time" holds.
+- One server process runs, so that "one trial at a time" holds. The number is fixed in the code,
+  because the server would otherwise take it from the host's variable `WEB_CONCURRENCY`.
+- `render.yaml` also fixes the versions of Python and uv, checks `/health`, and publishes the branch
+  `main` after each merge. Only the human merges, so only the human publishes. Each publication
+  restarts the site and erases the trials that are not committed.
 - The free plan sleeps after 15 minutes without a visitor and takes about a minute to wake.
 - The human creates the Render account and connects the repository. No payment method is needed.
 
@@ -825,6 +829,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.0 | A Content-Security-Policy on every page (H.5) | The pages are now public and show text written by models |
 | 0.9.1 | What counts as an unreadable run folder (H.6), and a public name for the rebuilding (N.5.1) | A half-written or damaged run must not appear as a real case, and the tests need a name to call |
 | 0.9.2 | Details of the website: runs that cannot start, missing run folders, downloads that do not exist yet, a strict style rule, and a test for the server-error page (H.4, H.4.1, H.5) | Found while planning the build. A damaged database can cause the error page in a test, so it no longer waits for a human check |
+| 0.9.3 | One server process, fixed in the code; versions, health check and publishing in `render.yaml` (H.7) | Render's and uvicorn's docs, read while building: a host variable could have started several processes, and so several trials at once |
 
 ## M. Prompt file format
 

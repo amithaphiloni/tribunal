@@ -293,10 +293,6 @@ def test_run_with_a_model_not_set_exits_3(
 # --------------------------------------------------------------------- tribunal serve
 
 
-@pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3c: serve needs tribunal.web.create_app (SPEC N.7)",
-)
 @pytest.mark.parametrize(("args", "port"), [([], 8000), (["--port", "8123"], 8123)])
 def test_serve_binds_to_127_0_0_1_only(
     cli_env: CliEnv, monkeypatch: pytest.MonkeyPatch, args: list[str], port: int
