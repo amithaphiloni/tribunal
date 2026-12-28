@@ -35,12 +35,12 @@ complete past cases must always be there to read.
 | Who | Stake | Where it shows up |
 |---|---|---|
 | The student (repo owner) | Runs it, reviews every phase, merges, is graded on it | Review stops, merge rights, WORKLOG |
-| Visitors of the public site | Read past cases and start trials | One trial at a time, honest states, a warning about personal data |
+| Visitors of the public site | Read past cases and start the official case | One trial at a time, honest states, a read-only charge sheet |
 | Render | Hosts the site on its free plan; erases local files on every restart | SPEC H.7, rebuilding from committed runs |
 | The lecturer and graders | Judge the discipline: context files, commits, spec spiral, gates, merge readiness | CLAUDE.md, WORKLOG, SPEC change log, CI, PR descriptions |
 | The coding agent (Claude Code) | Builds under the rules; must be stoppable and auditable | CLAUDE.md, hooks in `.claude/`, PR template |
 | OpenRouter | Provides the free models; sets the quota (about 50 requests a day) and the data policy for free models | SPEC Part 5 (pitfalls), Appendix F |
-| Free-model providers | May log the prompts sent to free models | The official case is fiction. Visitors can type their own text, so the form asks them for no personal data |
+| Free-model providers | May log the prompts sent to free models | Only fictional case text is ever sent from the public site: visitors cannot type anything |
 | Readers of the public repo | See everything committed | No secrets (pre-commit check), no personal data in runs |
 
 ## Constraints
@@ -100,9 +100,10 @@ Each item is checked by a command or a file, and two readers cannot disagree on 
 | 29 | Process evidence | CLAUDE.md is current and under 200 lines; WORKLOG has one dated entry per phase; commits explain *why* in their body |
 | 30 | Public website | the site's public address, written in the submission, answers without a login; a trial started there reaches a case page |
 | 31 | A complete real run | at least 1 run folder in `runs/` has status `complete`, 3 verdicts, a protocol and a budget, and passes `tribunal check` |
-| 32 | Trials are limited | a second trial while one is running, and a trial with fewer than 21 free requests left, are refused with a reason and store nothing (tests) |
+| 32 | Trials are limited | a second trial while one is running, and a trial with fewer than 21 free requests left, are refused with a reason and store nothing (tests, public mode) |
+| 36 | Read-only in public | in public mode, a trial judges the official charge sheet even if other text is sent (test) |
 | 33 | Nothing is lost that matters | after a start with an empty database, the site shows every committed run, and G6 passes on it (test) |
-| 34 | Backup models | a rate-limited first model leads to an answer from the backup, and the evidence names the backup (test) |
+| 34 | Backup models | a first model that is rate-limited, unavailable, slow or down leads to an answer from the backup, and the evidence names the backup (tests) |
 | 35 | No account ID | no saved reply, page or log holds the OpenRouter account ID (test); none is in the Git history |
 
 ## Out of scope
@@ -113,7 +114,8 @@ Each entry is something a reasonable person might have expected.
 - **Accounts and login.** Anyone can use the site without one. (The personal project, not this
   one, adds auth.)
 - **Editing the agreed facts or the evidence rules through the site.** The form edits
-  the defendant, the act and the question; the facts and rules come from the pack.
+  the defendant, the act and the question, and only in the local version; the facts and rules come
+  from the pack. The public site is read-only.
 - **Cases other than TRB-JS-001.** The design reads any charge sheet, but only this one is tested.
 - **Any fact source beyond the pack and the HBO series:** novels, interviews, fan theories, real criminal law.
 - **Merging, averaging, voting on or summarizing the 3 verdicts**, in any form.

@@ -30,12 +30,15 @@ The repo is graded as evidence of disciplined agent direction, not only as an ap
   run without the human asking for one.
 - Two front doors on one core: a CLI and a **public website** (FastAPI, SQLite) on Render's
   free plan. It binds to 127.0.0.1 locally, and to Render's address only when hosted.
-- Anyone can start a trial, without an account or code. One trial at a time, and only
-  with at least 21 free requests left today; otherwise say why and show past cases.
+- **Public mode** (only on Render): anyone can start the official case, without an account
+  or code; the charge sheet is read-only. One trial at a time, and only with at least 21
+  free requests left today; otherwise say why and show past cases.
+- **Local mode** keeps the form that edits the case, and the limit of 7 free requests.
 - Render erases local files on restart: the database is rebuilt at startup from the runs
   committed in `runs/`. Visitors are told that new trials are temporary and downloadable.
 - Each role can have a backup model from another provider, for when the first is
-  rate-limited. Always record the model that really answered.
+  rate-limited, unavailable, slow or down; never for a bad key or a used-up daily quota.
+  Always record the model that really answered.
 - The key and the OpenRouter account ID never reach a page, a log or a file.
 - **Deadline: 18 January 2027, 23:59**: the repository and the public address, with at
   least one complete run (protocol and budget) committed.
