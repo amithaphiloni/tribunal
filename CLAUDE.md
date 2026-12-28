@@ -28,8 +28,17 @@ The repo is graded as evidence of disciplined agent direction, not only as an ap
 - **The project must cost nothing.** Free OpenRouter models only; the cost cap is 0.00.
   The free quota is about 50 requests a day, and a run uses 7–21. Never start a real
   run without the human asking for one.
-- Two front doors on one core: a CLI and a local website (FastAPI, SQLite), on
-  127.0.0.1 only. No hosting, no accounts.
+- Two front doors on one core: a CLI and a **public website** (FastAPI, SQLite) on Render's
+  free plan. It binds to 127.0.0.1 locally, and to Render's address only when hosted.
+- Anyone can start a trial, without an account or code. One trial at a time, and only
+  with at least 21 free requests left today; otherwise say why and show past cases.
+- Render erases local files on restart: the database is rebuilt at startup from the runs
+  committed in `runs/`. Visitors are told that new trials are temporary and downloadable.
+- Each role can have a backup model from another provider, for when the first is
+  rate-limited. Always record the model that really answered.
+- The key and the OpenRouter account ID never reach a page, a log or a file.
+- **Deadline: 18 January 2027, 23:59**: the repository and the public address, with at
+  least one complete run (protocol and budget) committed.
 
 ## Sources of truth
 - `docs/Tribunal_Jon_Snow_Case_Asset_Pack.docx`: the official pack. Never edit.
@@ -99,7 +108,8 @@ Run tests, ruff and mypy after every change; the Stop hook runs them too.
 - Never squash, rebase, amend, force-push, or skip hooks. Never backdate.
 - The PR description fills every part of `.github/pull_request_template.md` with evidence.
 - **Only the human merges**, with a merge commit, when CI is green. Agents never run `gh pr merge`.
-- Never commit secrets: keys live only in the local `.env`. Agents never read `.env`.
+- Never commit secrets: keys live only in the local `.env` and in Render's settings, where
+  the human types them. Agents never read `.env`.
 
 ## When to stop and ask the human
 - Before any real model run (it uses the free quota), any build, release or publishing.

@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.7.0** (Phase 3b, seventh turn of the spiral: two separate builds of the core
-compared and combined). The change log is
+Spec version **0.8.0** (Phase 3c, eighth turn of the spiral: a public website, and backup models
+for rate-limited ones). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -63,6 +63,13 @@ criteria that the code is built toward.
 11. On the website, a case page always shows its true state: deliberating, complete,
     incomplete or stopped. It never shows a blank or a default verdict.
 12. Nothing the browser receives contains the API key.
+13. On the website, a trial starts only if no other trial is running and at least 21 free
+    requests are left today. Otherwise the page says why, shows past cases and stores nothing.
+14. When a role's first model is rate-limited, its backup model is asked. The run files, the
+    database and the protocol name the model that really answered.
+15. After a restart, the website shows every run committed in `runs/` again, with the same figures.
+16. No saved file, page or log contains the OpenRouter account ID.
+17. The website listens on 127.0.0.1 only, except when it is hosted on Render.
 
 ## Part 3. Architectural guidance
 
@@ -70,10 +77,15 @@ There is one core that runs a case. It has two front doors: a command line for
 scripts and CI, and a small website for people. Neither front door contains Tribunal
 logic of its own.
 
+The website is public. It is hosted on Render's free plan, and it also runs on the owner's
+computer. Anyone can start a trial, with no account and no code. It must cost nothing.
+
 Models are reached only through one OpenRouter client. The key is read from the
 environment variable `OPENROUTER_API_KEY`, or else from that line of the local `.env`
-file, which the human fills in. It never reaches the browser, a page, a log, a run file or
-the database.
+file, which the human fills in. On Render there is no `.env` file: the human types the key into
+Render's own settings, which pass it on as that environment variable. The key never reaches the
+browser, a page, a log, a run file or the database. The OpenRouter account ID, which OpenRouter
+puts in some replies, is removed in the same way.
 
 Every agent call builds its own fresh message list from the charge sheet, its own
 prompt file and, for judges, the four validated arguments. No conversation is shared
@@ -88,8 +100,9 @@ attention is strongest. The role prompt states the format again at its start.
 The model is used only for arguing and judging. Plain code checks answers, stores
 them, adds up the budget and lays out the protocol.
 
-Each run writes its own folder of files, which is the evidence. A local SQLite
-database indexes the same runs for the website and must agree with the files.
+Each run writes its own folder of files, which is the evidence. A SQLite
+database indexes the same runs for the website and must agree with the files. It can always be
+rebuilt from the run folders, because Render erases local files whenever the site restarts.
 
 The website is rendered on the server and works without JavaScript. Pages that
 wait for a run refresh themselves.
@@ -165,6 +178,7 @@ Each pitfall is written down once. Its handling is designed in, never left to ch
     with raw HTML disabled.
 13. **Two runs at once** would double the quota use and mix up progress. The website runs
     one case at a time and says so if the Tribunal is already sitting.
+    On the public site this also protects the free quota from many visitors at once.
 14. **A run crashes halfway.** Files are written as each call finishes, the database
     records the status, and the case page shows the run as incomplete, not as complete.
 15. **The key leaks into evidence.** Saved requests hold only the JSON body, never the headers.
@@ -179,6 +193,19 @@ Each pitfall is written down once. Its handling is designed in, never left to ch
 19. **The answer is wrapped in a code block** (```` ```markdown ````), copied from the format
     template in the prompt. It is invalid, because the headings are not at the top level. The
     prompts say "no code block around your answer", and it goes to a repair, not silent stripping.
+20. **The model's provider is at its shared limit (429), though our own quota is not used up.** This
+    ended both real runs so far, 24 refused requests out of 24. The role's backup model, from
+    another provider, is asked instead (Appendix E).
+21. **A model thinks before it answers**, and the hidden thinking uses up the 1,500 tokens, so the
+    answer is cut short or empty. Thinking is switched off in the request, and a model whose
+    thinking cannot be switched off is not used (Appendix G).
+22. **The host erases local files.** Render's free plan loses them when the site restarts, is
+    updated, or sleeps after 15 minutes without visitors (its docs, read 2026-12-28). Only
+    committed runs last. The site says so and offers downloads.
+23. **Visitors write anything.** Their text is escaped, limited in length and marked "modified". It
+    is sent to free models, whose providers may keep it, so the form asks for no personal data.
+24. **The day's free quota is used up by other visitors.** The site still shows past cases, so a
+    visitor or a grader always finds complete trials to read.
 
 ---
 
@@ -303,6 +330,8 @@ not new attempts; the files keep the last response.
 
 C.1 **`protocol.md`** has these parts, in order:
 1. **Header:** case ID, question, run ID, status, and a table with the columns `Role`, `Model` and `Prompt version`, one row per role.
+   `Model` is the model that really answered. If a role has no accepted answer, it is the role's
+   first model. If the backup answered, the line below the table says so for each such role.
 2. **The Bench:** a table with columns A, B and C, and rows Verdict, Main principle and Doubt. There is no fourth column, no total and no count.
 3. **Rulings:** each judge's full ruling in its own block, which starts with the heading
    `### Judge A — Duty and Right` (and so on for B and C).
@@ -348,13 +377,25 @@ C.2 **`run.json`**
   "quota_checked": true,
   "roles": {
     "judge_a": {
-      "kind": "judge", "model": "<id from config>", "temperature": 0.7, "max_tokens": 1500,
+      "kind": "judge", "model": "<id from config>", "backup_model": null,
+      "answered_model": "<id named by the reply>", "temperature": 0.7, "max_tokens": 1500,
       "prompt_file": "prompts/judges/judge_a.md", "prompt_version": "1.0.0",
       "prompt_sha256": "<SHA-256 of the whole file>", "attempts": 1, "valid": true
     }
-  }
+  },
+  "charge_sheet": {"defendant": "…", "act": "…", "question": "…"},
+  "refused_requests": [
+    {"role": "jon", "attempt": 1, "model": "<the model asked>", "error": "HTTP 429: …",
+     "latency_ms": 309, "created_at": "2026-12-21T14:03:25Z"}
+  ]
 }
 ```
+- `model` is the role's first model and `backup_model` its backup, both from the configuration.
+  `answered_model` is the model named in the reply that gave the accepted answer. It is `null`
+  if the role has no accepted answer or the reply named no model; it is never guessed.
+- `charge_sheet` and `refused_requests` make the run folder complete, so that the database can be
+  rebuilt from it (H.6). A request is listed in `refused_requests` if it got no answer.
+
 All 7 roles appear, in the order of Appendix A. A role that was never called (the judges
 after an advocate failed) has `attempts: 0` and `valid: false`. `attempts` counts answers, so a
 request that never got an answer adds none.
@@ -395,6 +436,8 @@ used in `run.json`, `budget.json` and the database. The website shows `running` 
   whose `data` holds `total_cost`, `tokens_prompt`, `tokens_completion`,
   `native_tokens_reasoning` and `native_tokens_cached`. Nothing is estimated.
   *(Both are confirmed with a real call in Phase 3b.)*
+- Each attempt also has `model`, the model that was asked, and `answered_model`, the model named
+  in the reply (`null` if it named none).
 - The agents are listed in the order of Appendix A. Each agent's attempts are the attempts
   of C (one per answer), in order.
 - `cached_tokens` is recorded only if OpenRouter reports it; otherwise it is `null`, in the
@@ -444,6 +487,17 @@ A third kind of 429 was seen on 21 December 2026: the model's provider was at a 
 among many users (`limit_source` was `upstream_provider_shared_pool`). Free requests were left, so
 by the rule above it is retried like a per-minute 429.
 
+**Backup models.** When a request gets a 429 and free requests are left, and the role has a backup
+model (Appendix G):
+- the next try of the same request goes to the backup at once, without waiting;
+- that try counts as one of the 2 retries, so a request is still sent at most 3 times;
+- if the backup is refused too, the last try waits as above and goes to the backup;
+- for the rest of the run, the refused model is not asked again by any role that has a backup, so
+  that the free quota is not spent on more refusals.
+
+The daily quota covers all free models, so a 429 with no free requests left still stops the run,
+with or without a backup.
+
 ## F. Cost cap and free quota
 
 - `cost_cap_usd` defaults to **0.00**, which means free models only. Raising it is a human
@@ -470,6 +524,10 @@ by the rule above it is retried like a per-minute 429.
     on and `run.json` records `"quota_checked": false`. *(Confirmed with a real call in Phase 3b.)*
 - Free models are those whose `pricing.prompt` and `pricing.completion` in
   `GET /api/v1/models` are both `"0"` (strings, read as `Decimal`).
+- **On the website** a trial needs at least 21 free requests, the most that one run can use, so that
+  a trial never stops halfway for lack of quota. If the number cannot be read, no trial starts. The
+  command line keeps the limit of 7, because its user can decide.
+- A backup model must also be free and in OpenRouter's list; it is checked like the first model.
 - Tests and CI never call OpenRouter, and CI has no key.
 
 ## G. Model configuration (`config/tribunal.yaml`)
@@ -479,6 +537,8 @@ schema_version: 1
 cost_cap_usd: 0.00   # 0 = free models only (Appendix F)
 defaults:            # used by every role unless overridden
   model: null        # REQUIRED, chosen by the human: a free OpenRouter model ID
+  backup_model: null # optional: a free model from another provider, for when the first is rate-limited
+  thinking: null     # optional: "off" sends "reasoning": {"enabled": false} (pitfall 21)
   temperature: 0.7
   max_tokens: 1500
 roles:               # per-role overrides (Phase 5)
@@ -490,6 +550,8 @@ roles:               # per-role overrides (Phase 5)
   judge_b: {}
   judge_c: {}
 ```
+Every role may set its own `model`, `backup_model` and `thinking`. The human makes sure that a
+backup comes from another provider, since a model ID does not say who runs the model.
 Model IDs live only here, and a test checks that none appears in the code. The resolved
 model and parameters are recorded per role in `run.json`, `budget.json` and the protocol.
 
@@ -503,6 +565,8 @@ H.1 **User flow.**
 2. The user checks or edits the defendant, the act and the question, then presses *Convene the Tribunal*.
 3. **If a field is empty**, the form comes back with the error beside that field, and nothing is stored.
 4. **If the Tribunal is already sitting**, the form says so and offers a link to the running case.
+   **If fewer than 21 free requests are left today**, the form says that no trial can start now,
+   that the quota starts again at 00:00 UTC, and that the past cases can be read meanwhile.
 5. Otherwise the user lands on the case page. It says *The Tribunal is deliberating* and shows which
    agents have finished (for example "Advocates 3 of 4 · Judges 0 of 3"). It refreshes itself every 5 seconds.
 6. **When the run ends**, the page shows the result.
@@ -516,7 +580,7 @@ H.2 **Information hierarchy on the case page.**
 3. Each judge's reasons, strongest objection and doubt.
 4. The four arguments heard, with the defense and the prosecution facing each other.
 5. The ledger: tokens and cost per agent and in total, with models and prompt versions.
-6. Downloads: `protocol.md` and `budget.json`.
+6. Downloads: `protocol.md`, `budget.json` and the whole run folder as one zip file.
 
 There is no combined verdict and no count anywhere.
 
@@ -529,6 +593,7 @@ H.4 **Feedback states.** Every state has its own wording:
 - **complete;**
 - **incomplete:** the failed column says "No valid ruling", with the reason;
 - **stopped:** the cause, and what to do;
+- **no trial possible now:** the cause (quota, or no key on the server), and the past cases;
 - **server error:** "Something went wrong; nothing was recorded as a verdict", with HTTP 500.
   No test can cause it through Appendix N, so the human checks it in review;
 - **no such case:** an unknown case ID gives HTTP 404 and says "No such case".
@@ -547,16 +612,25 @@ H.4.1 **Details.**
   request), any run still `running` in the database (left
   by a server that stopped mid-run) becomes `incomplete`, with stop reason "interrupted: the
   server stopped during the run" (pitfall 14).
+- **Temporary trials:** when the site is hosted, the home page and the page of every new trial say
+  that new trials are erased when the site restarts, and that they can be downloaded. Committed
+  cases do not carry this note. An unknown case page says that a trial may have been erased.
+- **Limits of the form:** the defendant has at most 200 characters, the act 2,000 and the question
+  500. A longer text is a form error like an empty field (422, nothing stored).
+- **Personal data:** the form says that the text goes to outside AI models and may be kept by them,
+  and that a trial is public, so no personal data should be entered.
 - **A run stopped at pre-flight** has its `runs` row with status `aborted`, its stop reason, and
   an empty `run_dir`. Its case page shows the "stopped" state.
 
-H.5 **Routes.** The server binds to 127.0.0.1 only.
+H.5 **Routes.** The server binds to 127.0.0.1, or to Render's address when hosted (H.7).
 | Route | Does |
 |---|---|
 | `GET /` | the form, prefilled from the official charge sheet, plus the docket and a note that a case uses 7–21 of the ~50 free daily requests |
-| `POST /cases` | form fields `defendant`, `act` and `question` (the act is the charge sheet's `what_happened`). If one is empty, re-shows the form (422) and stores nothing. If a run is already `running`, re-shows the form (409) with a link to it and stores nothing. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
+| `POST /cases` | form fields `defendant`, `act` and `question` (the act is the charge sheet's `what_happened`). If one is empty, re-shows the form (422) and stores nothing. If a run is already `running`, re-shows the form (409) with a link to it and stores nothing. If fewer than 21 free requests are left, their number cannot be read, or the server has no key, re-shows the form (503) with the reason and stores nothing. The checks run in this order. If valid, stores the charge sheet, starts the run in the background, and redirects (303) to the case page |
 | `GET /cases/{id}` | the case page in its current state; `id` is the run ID |
 | `GET /cases/{id}/protocol.md`, `/budget.json` | the run's files |
+| `GET /cases/{id}/run.zip` | the whole run folder, `raw/` included |
+| `GET /health` | answers 200 without calling OpenRouter, for Render's checks |
 
 H.6 **Database** (`data/tribunal.db`, SQLite, ignored by Git). Relational tables are used
 because a case, its run and its calls are linked and must change together, all or nothing.
@@ -575,6 +649,13 @@ The run folder stays the evidence. The database must agree with it (gate G6).
 - A request that got no answer has a row with the attempt it belongs to, `valid = 0`, its `error`,
   and a null `generation_id`, tokens and cost. `latency_ms` is the time until the failure. It is
   not an attempt (Appendix C) and is not in `budget.json` (Appendix D).
+- `calls.model` is the model that was asked, so that a refused request shows who refused it.
+  `calls.answered_model` is the model named in the reply, or null.
+- **Rebuilding.** When the website starts, it adds every run folder in `runs/` that the database
+  does not have: its charge sheet, its run and one `calls` row for each attempt and each refused
+  request, from `run.json`, `budget.json` and `raw/`. It never deletes or changes a run that is
+  already there. On Render the database starts empty, so this rebuilds all of it. The rebuilt rows
+  pass G6. A folder that cannot be read is skipped with a line in the log, and the site still starts.
 - `charge_sheets.sha256` is the `case_file_sha256` of A.1.
 - `valid` is stored as 0 or 1; `cost_usd` as decimal text, such as `"0"`.
 - A `runs` row that already exists keeps its `charge_sheet_id`, so a case from the website has
@@ -585,6 +666,16 @@ The run folder stays the evidence. The database must agree with it (gate G6).
   "connection failed" when OpenRouter could not be reached, and "cost not reported" for an
   answer whose cost could not be read. `calls.verdict` is null unless the
   judge's answer was valid.
+
+H.7 **Hosting on Render** (its docs, read 2026-12-28).
+- `render.yaml` describes one web service on the plan `free`. The key is declared there without a
+  value (`sync: false`), so Render asks the human for it. No key is ever in the repository.
+- `tribunal serve` listens on 127.0.0.1. Only when Render's own variable `RENDER` is `true` does it
+  listen on `0.0.0.0` and on the port in `PORT`, as Render requires. There is no option to do this
+  by hand.
+- One server process runs, so that "one trial at a time" holds.
+- The free plan sleeps after 15 minutes without a visitor and takes about a minute to wake.
+- The human creates the Render account and connects the repository. No payment method is needed.
 
 ## I. Visual direction (intent, not pixels)
 
@@ -645,7 +736,12 @@ Lesson 6: keep the questions alongside the answers.
 | Where does the OpenRouter key go? | The human created `.env` and saved the key there; the agent never saw it | 2026-12-21 |
 | Which account owns the OpenRouter account? | The human's main personal Google account (the rule for every service); no credits, no payment method | 2026-12-21 |
 | Phase 3b was built twice: which build? | Build on the cloud one and bring over the best of the laptop one in new commits; record every request, retries included; keep both older branches | 2026-12-28 |
-| Host the Tribunal publicly, as the lecturer asked on 28 December? | **Open.** The rule stays "no hosting" until the human decides, before Phase 3c | — |
+| Host the Tribunal publicly, as the lecturer asked on 28 December? | Yes, on Render's free plan, at no cost. This replaces the "no hosting" rule | 2026-12-28 |
+| Who may start a trial? | Anyone, without an account or a code. One trial at a time, and only with at least 21 free requests left today | 2026-12-28 |
+| What about files that Render erases? | Rebuild the database at startup from the committed runs. Tell visitors that new trials are temporary and can be downloaded | 2026-12-28 |
+| What if a model is rate-limited? | Each role can have a backup model from another provider. Record the model that really answered | 2026-12-28 |
+| May saved replies hold the OpenRouter account ID? | No. Remove it, like the key | 2026-12-28 |
+| Which first and backup models? | **Open.** The agent proposes models from OpenRouter's current list; the human chooses | — |
 
 ## L. Change log
 
@@ -679,6 +775,10 @@ Lesson 6: keep the questions alongside the answers.
 | 0.7.0 | G6 still compares the rows that have a cost (J). The other build compared the rows that have a `generation_id` | An answer whose cost could not be read has a `generation_id` but no figures, so it is not in the budget and there is nothing to compare |
 | 0.7.0 | From the other build: the case page's verdicts are the Bench (H.2); "the website starts" is the app's startup (H.4.1); the 500 page is left to human review (H.4); a failed judge's Bench cell has no `data-agent` (J) | Points 5–7 of Phase 3a, settled before Phase 3c so that its tests are fixed before its code |
 | 0.7.0 | A third kind of 429, from the provider's shared limit, is described (E) | Seen in the saved replies of 21 December. The behaviour does not change |
+| 0.8.0 | The website is public, on Render's free plan: criteria 13, 15 and 17, pitfalls 22–24, form limits and notices (H.4.1), 503, `run.zip` and `/health` (H.5), rebuilding the database (H.6), hosting (H.7) | The lecturer's answer of 28 December: a local site is not enough. The human decided where, for whom and at what cost |
+| 0.8.0 | Backup models; the model that really answered is recorded; thinking can be switched off (C.1, C.2, D, E, G, H.6, pitfalls 20 and 21) | Both real runs ended because one provider was at its shared limit |
+| 0.8.0 | `run.json` also holds the charge sheet and the refused requests (C.2) | Without them the database could not be rebuilt from the run folder |
+| 0.8.0 | The OpenRouter account ID is removed from everything saved (Part 3, N.6) | The replies to refused requests contain it, and run folders become public |
 
 ## M. Prompt file format
 
@@ -729,7 +829,8 @@ N.1 **Command line** (`tribunal.cli:app`, a Typer app, installed as the `tribuna
   H.4.1. `check` may print lines starting with `note:` for the `Guess:` warnings of G8.
 - `tribunal check RUN_DIR [--db PATH]`. It prints one line per gate, in order G1 to G9:
   `G1 PASS` or `G1 FAIL: <reason>`. It exits 0 when all pass and 1 otherwise.
-- `tribunal serve [--port 8000]` binds to 127.0.0.1 only.
+- `tribunal serve [--port 8000]` binds to 127.0.0.1 only, except on Render (H.7), where it binds to
+  `0.0.0.0` and the port in `PORT`.
 
 N.2 **Running a case**
 ```python
@@ -781,6 +882,9 @@ N.5 **Website.** `tribunal.web.create_app(*, repo_root, config_path, runs_dir, d
 api_key, transport=None, sleep=None, clock=None, run_in_background=True) -> FastAPI`.
 - With `run_in_background=False`, `POST /cases` finishes the run before it answers. Only
   tests use this.
+- With `api_key=None` or an empty key, the website still starts and shows past cases, but no trial
+  can start (H.5).
+- `hosted: bool = False` says that the site runs on Render, so it shows the notes on temporary trials.
 - In HTML pages (the case page and `protocol.html`), each ruling sits in an element with
   `data-ruling="A"`, `"B"` or `"C"`, and every piece of agent text in an element with
   `data-agent="<role>"`. G5 uses these marks as it uses the comments of C.1.
@@ -796,7 +900,9 @@ of httpx, so no library is added. The client calls only these endpoints, under
 | `POST /chat/completions` | `{"id": "gen-…", "model": "<model>", "choices": [{"message": {"role": "assistant", "content": "<answer>"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 2500, "completion_tokens": 600, "total_tokens": 3100, "cost": 0, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 0}}}` |
 | `GET /generation?id=…` | `{"data": {"id": "gen-…", "total_cost": 0, "tokens_prompt": 2500, "tokens_completion": 600, "native_tokens_reasoning": 0, "native_tokens_cached": 0}}` |
 
-- An error is `{"error": {"code": <status>, "message": "…"}}` with the same HTTP status.
+- An error is `{"error": {"code": <status>, "message": "…"}}` with the same HTTP status. A real one
+  may also hold `"user_id": "user_…"`, the account ID. Before a reply is saved or quoted, the value
+  of `user_id` is replaced by `[account removed]` wherever it appears in the reply.
 - A fake tells which role is calling from the role prompt, which is the last `system` message
   (message 3 of Appendix A; for advocates, who have no message 2, it is the second message).
   Its first line is the title of the prompt body, such as
@@ -808,3 +914,5 @@ N.7 **Before the code exists.** In Phase 3a the code is only placeholders that r
 `pytestmark = pytest.mark.xfail(strict=True, raises=NotImplementedError, reason="Phase 3a: written from the SPEC before the code")`.
 A test that fails for another reason, or passes, makes the suite fail. Phase 3b removes the
 mark module by module as each part is built: that is when a test starts to count.
+From Phase 3c, new tests are written first and shown failing, then committed together with the code
+that makes them pass, so that no commit has a failing test.

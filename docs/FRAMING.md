@@ -23,32 +23,45 @@ comparison, a single prompt that asks for three views, or a multi-agent system. 
 course fixes the last one; the problem statement does not.
 
 ## User model (who it is for)
-A course participant (student, lecturer or grader) at their own computer. They want to
+A course participant (student, lecturer or grader), or any visitor, in their own browser. They want to
 submit the case, wait a minute, read three verdicts side by side with their reasons,
 and check the evidence trail behind them. They are comfortable with a browser, not
-necessarily with code. It is not built for lawyers, for the public, or for many users
-at once. *Stated so it can be wrong:* if graders only read the repo and never run it,
-the website matters less and the files matter more.
+necessarily with code. The site is open to everyone, but it runs one trial at a time and is not
+built for many users at once. It is not built for lawyers. *Stated so it can be wrong:* if many
+strangers use up the daily free quota, a grader may find no new trial possible that day, so
+complete past cases must always be there to read.
 
 ## Stakeholders
 | Who | Stake | Where it shows up |
 |---|---|---|
 | The student (repo owner) | Runs it, reviews every phase, merges, is graded on it | Review stops, merge rights, WORKLOG |
+| Visitors of the public site | Read past cases and start trials | One trial at a time, honest states, a warning about personal data |
+| Render | Hosts the site on its free plan; erases local files on every restart | SPEC H.7, rebuilding from committed runs |
 | The lecturer and graders | Judge the discipline: context files, commits, spec spiral, gates, merge readiness | CLAUDE.md, WORKLOG, SPEC change log, CI, PR descriptions |
 | The coding agent (Claude Code) | Builds under the rules; must be stoppable and auditable | CLAUDE.md, hooks in `.claude/`, PR template |
 | OpenRouter | Provides the free models; sets the quota (about 50 requests a day) and the data policy for free models | SPEC Part 5 (pitfalls), Appendix F |
-| Free-model providers | May log the prompts sent to free models | Only fictional case text is ever sent; no personal data |
+| Free-model providers | May log the prompts sent to free models | The official case is fiction. Visitors can type their own text, so the form asks them for no personal data |
 | Readers of the public repo | See everything committed | No secrets (pre-commit check), no personal data in runs |
 
 ## Constraints
 - **Fixed by the course:** 7 agents, the isolation and no-merge rules, the output
   formats, OpenRouter, a protocol and a budget per run (see CLAUDE.md).
 - **Money: zero.** Free OpenRouter models only. The free quota is about 50 requests a
-  day, and one run uses 7 to 21 requests.
+  day, and one run uses 7 to 21 requests. Hosting is free too: Render's free plan, with no
+  payment method.
+- **Deadline:** the repository and the address of the application are submitted by
+  **18 January 2027, 23:59**.
+- **From the lecturer's answers of 28 December 2026:**
+  - the Tribunal is a publicly hosted, working application that can run a full live trial; a local
+    site is not enough;
+  - at least 1 complete run, with its protocol and budget; several are better;
+  - start with 1 model, then move toward several; no separate comparison is needed;
+  - any model router and free models are fine;
+  - no quotes or page references from the books are needed.
 - **People and machine:** one person, a Windows laptop, working alongside the course.
   The owner reviews in plain language, so documents must be readable by a non-programmer.
 - **Questioned:** *Must it be a website?* The course prompt says "UI or CLI is our
-  design", but lesson 4 builds the Tribunal as a web app. Decided: both. A local website
+  design", but lesson 4 builds the Tribunal as a web app. Decided: both. A public website
   for people, and a command line for scripts and CI, over the same core.
 
 ## Definition of done (testable)
@@ -82,16 +95,23 @@ Each item is checked by a command or a file, and two readers cannot disagree on 
 | 24 | Key stays on the server | no HTML page or static file served contains the key or reads it (test) |
 | 25 | Free only | with `cost_cap_usd: 0`, a paid model in the config stops the run before any call (test); every real run's `budget.json` shows total cost 0 |
 | 26 | Models are configuration | per-role model map in `config/tribunal.yaml`; no model ID appears in `src/` (test) |
-| 27 | Multi-model comparison | WORKLOG Phase 5 compares 1 free model against several free models on tokens, validity and retries, and the verdicts |
+| 27 | Several models | the committed runs name at least 2 different models that really answered, in `run.json` (the lecturer: start with 1, move toward several; no comparison report) |
 | 28 | No secrets | `git check-ignore .env` succeeds; the pre-commit check refuses a staged fake key (shown in WORKLOG) |
 | 29 | Process evidence | CLAUDE.md is current and under 200 lines; WORKLOG has one dated entry per phase; commits explain *why* in their body |
+| 30 | Public website | the site's public address, written in the submission, answers without a login; a trial started there reaches a case page |
+| 31 | A complete real run | at least 1 run folder in `runs/` has status `complete`, 3 verdicts, a protocol and a budget, and passes `tribunal check` |
+| 32 | Trials are limited | a second trial while one is running, and a trial with fewer than 21 free requests left, are refused with a reason and store nothing (tests) |
+| 33 | Nothing is lost that matters | after a start with an empty database, the site shows every committed run, and G6 passes on it (test) |
+| 34 | Backup models | a rate-limited first model leads to an answer from the backup, and the evidence names the backup (test) |
+| 35 | No account ID | no saved reply, page or log holds the OpenRouter account ID (test); none is in the Git history |
 
 ## Out of scope
 Each entry is something a reasonable person might have expected.
-- **Public hosting.** The site runs on the owner's computer. Hosting it online would need
-  a third-party host and would expose the free quota to anyone.
-- **Accounts and login.** There is one local user. (The personal project, not this one,
-  adds auth.)
+- **Keeping visitors' trials.** The free host erases them when the site restarts. Visitors can
+  download them; only runs committed to the repository last.
+- **Paid hosting, a custom domain, or many trials at once.** They cost money or free quota.
+- **Accounts and login.** Anyone can use the site without one. (The personal project, not this
+  one, adds auth.)
 - **Editing the agreed facts or the evidence rules through the site.** The form edits
   the defendant, the act and the question; the facts and rules come from the pack.
 - **Cases other than TRB-JS-001.** The design reads any charge sheet, but only this one is tested.
@@ -115,5 +135,6 @@ lesson it rests on. A6 can only be settled by running the system.
 | A3 | Default temperature 0.7 and max 1,500 output tokens per call | **Decided, provisional.** Lesson 6: "lock what use confirmed, not what argument confirmed", so this is re-checked after the first real run in Phase 3b. |
 | A4 | The site and agent outputs are in English | **Decided.** The pack, the lessons and the required formats are in English. |
 | A5 | The form edits only the defendant, the act and the question; the pack's facts and rules stay, and an edited sheet is labelled "modified" | **Decided.** Lesson 4: "the three-part charge sheet: the defendant, the act, the exact question". |
-| A6 | Free models follow the fixed format often enough; if not, the repair retry and the prompts must carry it | Open: tested in Phase 3b |
-| A7 | No hard deadline is known inside the phases | **Decided.** Lesson 8 says "Priority: start implementing projects", so phases move on promptly; the plan changes if a deadline is announced. |
+| A6 | Free models follow the fixed format often enough; if not, the repair retry and the prompts must carry it | Open. Two real runs (21 and 28 December) got no answer, because the model's provider was at its shared limit. Tested by the first complete run |
+| A7 | ~~No hard deadline is known inside the phases~~ | **Replaced on 2026-12-28.** The deadline is 18 January 2027, 23:59 (the lecturer's answer). |
+| A8 | Anyone may start a trial, and the free quota is enough for that | **Decided by the human on 2026-12-28.** The risk is accepted: visitors can use up a day's quota (about 5 trials at best), and past cases stay readable. |
