@@ -165,14 +165,13 @@ class _Case:
             def save(text: str, path: Path = response_file) -> None:
                 write_text(path, text)
 
-            try:
-                answer = await self.client.chat(body, save)
-            except RequestFailed as failure:
-                self._store_call(role, number, None, failure.error, None)
-                raise
+            def refused(error: str, latency_ms: int, number: int = number) -> None:
+                self._store_call(role, number, None, error, None, latency_ms)
+
+            answer = await self.client.chat(body, save, refused)
             entry.answers = number
             if answer.usage is None:
-                self._store_call(role, number, answer, COST_STOP, None)
+                self._store_call(role, number, answer, COST_STOP, None, answer.latency_ms)
                 self.client.raise_if_stopped()
                 return
             violations = validate_answer(kind, answer.text)
@@ -181,7 +180,8 @@ class _Case:
                 Attempt(number, answer.generation_id, answer.usage, answer.latency_ms, valid)
             )
             verdict = parse_answer(answer.text).section("Verdict") if valid else None
-            self._store_call(role, number, answer, "; ".join(violations) or None, verdict)
+            self._store_call(role, number, answer, "; ".join(violations) or None, verdict,
+                             answer.latency_ms)
             if valid:
                 entry.output = answer.text.strip()
                 write_text(raw / f"{role}.md", entry.output + "\n")
@@ -258,7 +258,8 @@ class _Case:
                 )
 
     def _store_call(self, role: str, number: int, answer: ChatAnswer | None, error: str | None,
-                    verdict: str | None) -> None:
+                    verdict: str | None, latency_ms: int) -> None:
+        """One row for one request sent, answered or not (H.6)."""
         if self.db_path is None:
             return
         entry = self.record.roles[role]
@@ -274,7 +275,7 @@ class _Case:
                 "reasoning_tokens": usage.reasoning_tokens if usage else None,
                 "cached_tokens": usage.cached_tokens if usage else None,
                 "cost_usd": plain_decimal(usage.cost) if usage else None,
-                "latency_ms": answer.latency_ms if answer else None,
+                "latency_ms": latency_ms,
                 "valid": int(error is None), "verdict": verdict, "error": error,
                 "created_at": iso_time(self.clock()),
             })

@@ -46,11 +46,7 @@ class RunStopped(Exception):
 
 
 class RequestFailed(Exception):
-    """One chat request got no answer. `error` is the text for calls.error (H.6)."""
-
-    def __init__(self, error: str) -> None:
-        super().__init__(error)
-        self.error = error
+    """One attempt got no answer, retries included. Each request was already reported."""
 
 
 @dataclass(frozen=True)
@@ -158,8 +154,12 @@ class OpenRouter:
 
     # ---- during the run
 
-    async def chat(self, body: Mapping[str, Any], save: Callable[[str], None]) -> ChatAnswer:
-        """Send one chat request, with its HTTP retries. `save` gets each raw response."""
+    async def chat(self, body: Mapping[str, Any], save: Callable[[str], None],
+                   refused: Callable[[str, int], None]) -> ChatAnswer:
+        """Send one chat request, with its HTTP retries. `save` gets each raw response.
+
+        `refused` gets the error text and the latency of every request without an answer.
+        """
         for wait in (*RETRY_WAITS, None):
             async with self._slots:
                 await self._admit()
@@ -168,6 +168,7 @@ class OpenRouter:
                 latency_ms = max(0, round((self._clock() - began) * 1000))
                 if reply.status == 200:
                     return await self._answer(reply.data, latency_ms)
+            refused(reply.error, latency_ms)
             if reply.status == 429 and not await self._is_per_minute_limit():
                 self._stop(RunStopped(QUOTA_STOP))
                 raise RequestFailed(reply.error)

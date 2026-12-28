@@ -159,6 +159,17 @@ def test_run_with_an_empty_key_exits_3_before_any_request(cli_env: CliEnv) -> No
     assert folder_is_empty(cli_env.work / "runs")
 
 
+def test_an_empty_key_variable_falls_back_to_the_env_file(cli_env: CliEnv) -> None:
+    # N.1 (0.6.0): an empty OPENROUTER_API_KEY is treated as unset, so ./.env is read.
+    write_text(cli_env.work / ".env", f"OPENROUTER_API_KEY={KEY}\n")
+    result = invoke(["run"], env={"OPENROUTER_API_KEY": ""})
+    assert result.exit_code == 0, result.output
+    chats = cli_env.fake.chat_requests()
+    assert len(chats) == 7
+    assert all(r.headers.get("authorization") == f"Bearer {KEY}" for r in chats)
+    assert KEY not in result.output
+
+
 def test_run_with_an_empty_key_in_the_env_file_exits_3(cli_env: CliEnv) -> None:
     # N.1: the key from ./.env, and an empty key counts as missing.
     write_text(cli_env.work / ".env", "OPENROUTER_API_KEY=\n")
@@ -282,8 +293,10 @@ def test_run_with_a_model_not_set_exits_3(
 # --------------------------------------------------------------------- tribunal serve
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError,
-                   reason="Phase 3c: the website is not built yet")
+@pytest.mark.xfail(
+    strict=True, raises=NotImplementedError,
+    reason="Phase 3c: serve needs tribunal.web.create_app (SPEC N.7)",
+)
 @pytest.mark.parametrize(("args", "port"), [([], 8000), (["--port", "8123"], 8123)])
 def test_serve_binds_to_127_0_0_1_only(
     cli_env: CliEnv, monkeypatch: pytest.MonkeyPatch, args: list[str], port: int

@@ -513,6 +513,8 @@ class PageOutline(HTMLParser):
         self.all_text: list[str] = []
         # J (G5): every element with data-bench, as (letter, data-agent, data-ruling)
         self.bench_cells: list[tuple[str, str | None, str | None]] = []
+        self.bench_texts: dict[str, list[str]] = {}
+        self._bench_open: list[str | None] = []  # the data-bench letter of each open element
 
     def _attrs(self, attrs: list[tuple[str, str | None]]) -> tuple[str | None, str | None]:
         d = dict(attrs)
@@ -535,6 +537,7 @@ class PageOutline(HTMLParser):
             self.agent_text.setdefault(agent, [])
         if tag not in VOID:
             self._stack.append((tag, agent, ruling))
+            self._bench_open.append(dict(attrs).get("data-bench"))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._bench(attrs)
@@ -550,6 +553,7 @@ class PageOutline(HTMLParser):
         for i in range(len(self._stack) - 1, -1, -1):
             if self._stack[i][0] == tag:
                 del self._stack[i:]
+                del self._bench_open[i:]
                 return
 
     def handle_data(self, data: str) -> None:
@@ -563,6 +567,8 @@ class PageOutline(HTMLParser):
             self.ruling_text[r].append(data)
         for a in set(agents):
             self.agent_text[a].append(data)
+        for letter in {b for b in self._bench_open if b is not None}:
+            self.bench_texts.setdefault(letter, []).append(data)
         if not agents:
             self.outside.append(data)
 
@@ -571,6 +577,10 @@ class PageOutline(HTMLParser):
 
     def text_of_agent(self, role: str) -> str:
         return " ".join(self.agent_text.get(role, []))
+
+    def bench_text(self, letter: str) -> str:
+        """The text of every Bench cell with data-bench=<letter>."""
+        return " ".join(self.bench_texts.get(letter, []))
 
     def outside_text(self) -> str:
         return " ".join(self.outside)

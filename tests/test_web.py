@@ -475,6 +475,20 @@ def test_a_run_left_running_becomes_incomplete_when_the_website_starts(
     assert [o["status"] for o in others] == ["complete"], "finished runs are left alone"
 
 
+def test_interrupted_runs_are_converted_at_startup_before_any_request(tmp_path: Path) -> None:
+    # H.4.1 (0.7.0): "when the website starts (the app's startup, before it serves the
+    # first request)". The running row is added after the app is built but before it
+    # starts, and is checked before any request is sent.
+    with make_client(tmp_path, FakeOpenRouter()) as client:
+        submit(client)
+    client = make_client(tmp_path, FakeOpenRouter())
+    insert_running_run(tmp_path, done=("jon",))
+    db = tmp_path / "tribunal.db"
+    with client:
+        rows = db_query(db, "SELECT status, stop_reason FROM runs WHERE id = ?", (RUNNING_ID,))
+        assert rows == [{"status": "incomplete", "stop_reason": INTERRUPTED_STOP}]
+
+
 def test_a_run_stopped_at_pre_flight_shows_the_stopped_state(tmp_path: Path) -> None:
     # H.4.1: a run stopped at pre-flight has its runs row (aborted, its stop reason, an
     # empty run_dir), and its case page shows the "stopped" state.
@@ -497,18 +511,23 @@ def test_a_run_stopped_at_pre_flight_shows_the_stopped_state(tmp_path: Path) -> 
     assert outline(r.text).ruling_order == []
 
 
-def test_the_case_page_marks_the_bench_cells(tmp_path: Path) -> None:
-    # J (G5 details) on the case page: exactly 3 data-ruling elements; Bench cells carry
-    # data-bench and data-agent, never data-ruling.
+def test_the_case_page_shows_the_verdicts_as_the_bench(tmp_path: Path) -> None:
+    # H.2 item 2 (0.7.0): the three verdicts side by side are the Bench of C.1; its cells
+    # carry data-bench (A, B, C) and data-agent, never data-ruling (J). Exactly 3 elements
+    # carry data-ruling.
     fake = FakeOpenRouter()
     with make_client(tmp_path, fake) as client:
         _, r = submit(client)
     page = outline(r.text)
     assert page.ruling_order == ["A", "B", "C"]
+    assert {letter for letter, _, _ in page.bench_cells} == {"A", "B", "C"}
     for letter, agent_role, ruling in page.bench_cells:
-        assert letter in ("A", "B", "C")
-        assert ruling is None
+        assert ruling is None, "a Bench cell never carries data-ruling"
         assert agent_role == {v: k for k, v in JUDGE_LETTER.items()}[letter]
+    for judge in JUDGES:
+        assert verdict_of(judge) in squash(page.bench_text(JUDGE_LETTER[judge]))
+    letters = [letter for letter, _, _ in page.bench_cells]
+    assert sorted("ABC", key=letters.index) == ["A", "B", "C"], "A, B, C order"
 
 
 def test_a_judge_without_a_valid_ruling_is_shown_as_a_failure(tmp_path: Path) -> None:
