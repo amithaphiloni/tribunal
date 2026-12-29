@@ -29,6 +29,7 @@ from support import (
     db_execute,
     folder_is_empty,
     load_charge_sheet,
+    prompt_version,
     read_text,
     replace_in_outputs,
     run_with_fake,
@@ -187,7 +188,9 @@ def test_check_uses_the_current_directory_as_the_repo_root(
     run_dir = make_run(tmp_path)
     other = copy_repo(tmp_path / "other")
     prompt = other / "prompts" / "judges" / "judge_c.md"
-    write_text(prompt, read_text(prompt).replace("version: 1.0.0", "version: 1.0.1", 1))
+    old = f"version: {prompt_version('judge_c')}"
+    assert old in read_text(prompt)
+    write_text(prompt, read_text(prompt).replace(old, "version: 9.9.9", 1))
     monkeypatch.chdir(other)
     result = invoke(["check", str(run_dir)])
     assert result.exit_code == 1
