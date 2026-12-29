@@ -17,7 +17,7 @@ from typing import Any
 
 from tribunal.errors import SetupError
 from tribunal.roles import ADVOCATES, JUDGE_TITLES, JUDGES, ROLES, Kind, kind_of
-from tribunal.setup import load_prompt, read_yaml
+from tribunal.setup import Prompt, load_prompt, load_released_prompt, read_yaml
 from tribunal.validate import (
     Answer,
     citation_violations,
@@ -279,16 +279,43 @@ def _versions(run: _Run) -> Iterator[str]:
     budget = {a["role"]: a for a in run.json("budget.json")["agents"]}
     table = _protocol_table(run.text("protocol.md"))
     for role in ROLES:
-        prompt = load_prompt(run.repo_root, role)
-        if recorded[role]["prompt_sha256"] != prompt.sha256:
-            yield f"{role}: the prompt file has changed since the run"
-        for name, version in (
-            ("run.json", recorded[role]["prompt_version"]),
-            ("budget.json", budget[role]["prompt_version"]),
-            ("protocol.md", table.get(role)),
-        ):
-            if version != prompt.version:
-                yield f"{role}: {name} says version {version}, the prompt file {prompt.version}"
+        yield from _unreleased(run.repo_root, role)
+        version = recorded[role]["prompt_version"]
+        for name, named in (("budget.json", budget[role]["prompt_version"]),
+                            ("protocol.md", table.get(role))):
+            if named != version:
+                yield f"{role}: {name} says version {named}, run.json says {version}"
+        try:
+            used = load_released_prompt(run.repo_root, role, version)
+        except SetupError as e:
+            yield f"{role}: {e}"
+            continue
+        if recorded[role]["prompt_sha256"] != used.sha256:
+            yield f"{role}: version {version} is not the text that the run recorded"
+        yield from _other_prompt_sent(run, role, used)
+
+
+def _unreleased(repo_root: Path, role: str) -> Iterator[str]:
+    """Whether the current prompt file is the kept copy of its own version, byte for byte."""
+    current = load_prompt(repo_root, role)
+    try:
+        released = load_released_prompt(repo_root, role, current.version)
+    except SetupError as e:
+        yield f"{role}: the current prompt is not released: {e}"
+        return
+    if current.sha256 != released.sha256:
+        yield (f"{role}: the current prompt file differs from the kept copy of its version "
+               f"{current.version}")
+
+
+def _other_prompt_sent(run: _Run, role: str, used: Prompt) -> Iterator[str]:
+    """The saved requests that did not send this prompt as the role prompt, the last system
+    message (Appendix A)."""
+    for path in sorted((run.run_dir / "raw").glob(f"{role}.*.request.json")):
+        messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+        sent = [m["content"] for m in messages if m["role"] == "system"]
+        if not sent or sent[-1] != used.body:
+            yield f"{path.name} did not send version {used.version} of the prompt of {role}"
 
 
 def _protocol_table(protocol: str) -> dict[str, str]:
