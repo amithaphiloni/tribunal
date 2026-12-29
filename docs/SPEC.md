@@ -715,7 +715,8 @@ The run folder stays the evidence. The database must agree with it (gate G6).
   answer whose cost could not be read. `calls.verdict` is null unless the
   judge's answer was valid.
 
-H.7 **Hosting on Render** (its docs, read 2026-12-28).
+H.7 **Hosting on Render** (its docs, read 2026-12-28; running there since 2026-12-29).
+- The public address is https://tribunal-mmv5.onrender.com.
 - `render.yaml` describes one web service on the plan `free`. The key is declared there without a
   value (`sync: false`), so Render asks the human for it. No key is ever in the repository.
 - `tribunal serve` listens on 127.0.0.1. Only when Render's own variable `RENDER` is `true` does it

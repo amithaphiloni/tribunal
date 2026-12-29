@@ -98,7 +98,7 @@ Each item is checked by a command or a file, and two readers cannot disagree on 
 | 27 | Several models | the committed runs name at least 2 different models that really answered, in `run.json` (the lecturer: start with 1, move toward several; no comparison report) |
 | 28 | No secrets | `git check-ignore .env` succeeds; the pre-commit check refuses a staged fake key (shown in WORKLOG) |
 | 29 | Process evidence | CLAUDE.md is current and under 200 lines; WORKLOG has one dated entry per phase; commits explain *why* in their body |
-| 30 | Public website | the site's public address, written in the submission, answers without a login; a trial started there reaches a case page |
+| 30 | Public website | the site's public address, https://tribunal-mmv5.onrender.com, written in the submission, answers without a login; a trial started there reaches a case page |
 | 31 | A complete real run | at least 1 run folder in `runs/` has status `complete`, 3 verdicts, a protocol and a budget, and passes `tribunal check` |
 | 32 | Trials are limited | a second trial while one is running, and a trial with fewer than 21 free requests left, are refused with a reason and store nothing (tests, public mode) |
 | 36 | Read-only in public | in public mode, a trial judges the official charge sheet even if other text is sent (test) |
@@ -129,7 +129,7 @@ Each entry is something a reasonable person might have expected.
 ## Assumptions (where nobody had decided)
 Each one is a decision made on purpose. On 2026-12-21 the human delegated A1–A5 and A7 to the
 agent: "answer yourself according to what the lecturer wants". Each decision below cites the
-lesson it rests on. A6 can only be settled by running the system.
+lesson it rests on. A6 could only be settled by running the system.
 | # | Assumption | Status and basis |
 |---|---|---|
 | A1 | The protocol writer is plain code, not an LLM | **Decided.** Lesson 5 (module 9): "Plain code carries, stores, and arranges better… The model appears only where reasoning is required." |
@@ -137,6 +137,6 @@ lesson it rests on. A6 can only be settled by running the system.
 | A3 | Default temperature 0.7 and max 1,500 output tokens per call | **Decided, provisional.** Lesson 6: "lock what use confirmed, not what argument confirmed", so this is re-checked after the first real run in Phase 3b. |
 | A4 | The site and agent outputs are in English | **Decided.** The pack, the lessons and the required formats are in English. |
 | A5 | The form edits only the defendant, the act and the question; the pack's facts and rules stay, and an edited sheet is labelled "modified" | **Decided.** Lesson 4: "the three-part charge sheet: the defendant, the act, the exact question". |
-| A6 | Free models follow the fixed format often enough; if not, the repair retry and the prompts must carry it | Open. Two real runs (21 and 28 December) got no answer, because the model's provider was at its shared limit. Tested by the first complete run |
+| A6 | Free models follow the fixed format often enough; if not, the repair retry and the prompts must carry it | **Holds so far.** In the two complete runs (28 and 29 December) all 14 answers of Nemotron 3.5 Super VL were valid at the first attempt. Two earlier runs got no answer at all, because the provider of another model was at its shared limit |
 | A7 | ~~No hard deadline is known inside the phases~~ | **Replaced on 2026-12-28.** The deadline is 18 January 2027, 23:59 (the lecturer's answer). |
 | A8 | Anyone may start a trial, and the free quota is enough for that | **Decided by the human on 2026-12-28.** The risk is accepted: visitors can use up a day's quota (about 5 trials at best), and past cases stay readable. |

@@ -563,7 +563,7 @@ assumption A6 (free models follow the format), still wait for the first complete
 
 ## 2026-12-28: Phase 3c, a public website (eighth turn of the spiral)
 
-*Status: built, and waiting for the human's review. The site is not online yet.*
+*Status: merged on 29 December 2026 (pull request 5). The site has been online since that day; see the next entry.*
 
 ### Intent
 Turn the Tribunal into a public website that can run a full live trial, as the lecturer asked, and
@@ -669,7 +669,8 @@ committed together with the code. Push after each step.
   the rebuilt database passes G1 to G9, and no trial can start. `render.yaml` matches Render's schema.
 
 **Not yet verified:**
-- The site has not run on Render, or on any Linux computer.
+- The site on Render and on Linux. *(Settled on 29 December: it runs on Render, whose servers use Linux.
+  See the next entry.)*
 - The backup model has never answered a real request.
 - One real run says little about how often the free models refuse or how long a trial takes.
 
@@ -677,7 +678,38 @@ committed together with the code. Push after each step.
 SPEC Appendix L lists each change from 0.8.0 to 0.9.4 with its reason. The largest are the public site
 (the lecturer's answer) and the backup models (24 refused requests out of 24).
 
-### Open for the human
+### Open for the human (both done on 29 December)
 1. Read and merge the pull request.
 2. Then create the Render account, connect the repository, and type the key into Render's own
    settings. After that, one trial on the public site shows whether everything works there.
+
+## 2026-12-29: Phase 4, launch and hardening (ninth turn of the spiral)
+
+*Status: being built.*
+
+### Intent
+Record the launch with evidence, repair what the live site showed, and let GitHub run every check on
+every pull request.
+
+### The launch
+- **Address:** https://tribunal-mmv5.onrender.com, on Render's Free plan. It costs nothing.
+- The human merged pull request 5 at 12:36 UTC, created the Render service and typed the key into
+  Render's settings.
+- **What this settles:** the site runs on Render, and so on Linux. Its database started empty there, and
+  the run of 28 December was on the page: the rebuilding from `runs/` works (criterion 15).
+
+### The first public trial: complete, three verdicts
+Started on the public site at 12:55 UTC and finished after 26 seconds. It is committed in
+`runs/2026-12-29T12-55-43Z/`.
+
+| | Judge A, Duty and Right | Judge B, Harm and Liberty | Judge C, Power and Responsibility |
+|---|---|---|---|
+| Verdict | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+
+- **7 requests, 7 valid answers**, each at the first attempt, all from Nemotron 3.5 Super VL. The backup
+  was not used.
+- 25,333 tokens in, 3,227 out, cost 0. The case file and the prompts are the same as on 28 December.
+- The agent downloaded it from the site as `run.zip`, because the file was not in the human's Downloads
+  folder. The 25 files were searched for a key, the account ID, a name and a path: none was found.
+- `tribunal check`: **G1 to G9 pass**, also on a database rebuilt from the folder. G8 notes 6 points that
+  may hold a prediction without `Guess:`, which is a remark for the human reader.
