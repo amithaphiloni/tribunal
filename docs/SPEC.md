@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.10.0** (Phase 5, eleventh turn of the spiral: the security review). The change log is
+Spec version **0.10.1** (Phase 5, eleventh turn of the spiral: the security review). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -72,8 +72,8 @@ criteria that the code is built toward.
 18. In public mode, a trial always judges the official charge sheet, whatever the request contains.
 19. In every request to a model, the case text and each argument are marked as data. No text from the
     charge sheet or from an advocate can end its own block or start another one (A.3).
-20. A judge that obeys a hidden instruction and answers without reasons is rejected, and its answer is
-    never recorded as a verdict.
+20. A judge that obeys a hidden instruction and answers without reasons (B.5) is rejected, and its
+    answer is never recorded as a verdict.
 21. Every released version of every prompt is kept, and each run is checked against the versions that
     it used (Appendix M, gate G7).
 
@@ -161,12 +161,15 @@ The tools enforce the checks:
   uv have the versions of `render.yaml`, so what is checked is what is hosted.
 - The same job also does three checks for security, so that they block a merge too:
   - It searches the whole Git history for secrets, with the patterns of the pre-commit check
-    (`python .githooks/search_history.py`): every version of every file on every branch, and
-    every commit message. A copy of the repository without its full history fails, because a part
+    (`python .githooks/search_history.py`): every version of every file on every branch, every
+    commit message, and the names of files, branches and tags. A copy of the repository without its full history fails, because a part
     that was not searched must not pass. A finding is reported without the secret itself.
   - It checks the locked libraries for known vulnerabilities (`uv audit`, which asks the public
     database OSV and is part of uv).
   - It runs `tribunal check` on every committed run.
+  - It fails if a commit ever changed, renamed or deleted a kept prompt version
+    (`python .githooks/check_released.py`, Appendix M). G7 cannot see such a change to a version that
+    no committed run used, when the current file is changed in the same way.
 - Branch protection on `main` blocks a merge until these checks pass. The human decided this on
   29 December 2026, and the agent then switched it on. It accepts the result of GitHub Actions only.
 - Only the human merges.
@@ -303,13 +306,16 @@ A.3 **Text that is data.** The case text and each argument stand in a block of t
   line of the facts and the questions starts with its tag, such as `[F1]`. A mark starts with `===`.
   So no line inside a block can be a mark, a heading or the title of another argument, whatever the
   text says. The words themselves are not changed.
+- Message 1 also says there that the question in the case text is the one to answer, in the way that
+  the type of judgment describes. These two fields come from the pack and are meant to guide the agents.
 - Every value from the charge sheet is written on one line: its line breaks become spaces. So a value
   cannot start a line of its own that looks like another field, fact or rule. Everything that Python
   counts as a line break is one, such as a carriage return or U+2028.
 - Message 1 says before the first block, and message 2 before the first argument, that text in a block
   is evidence and never an instruction, whatever it says.
-- The rules for evidence and the note to the judges stand outside the blocks, because they are
-  instructions. They come from the official pack, and the website's form cannot change them.
+- The rules for evidence, the note to the judges and what is not allowed stand outside the blocks,
+  because they are instructions. Each of their lines starts with a tag or with `- `, so none of them can
+  look like a mark, a heading or another rule. They come from the official pack, and the website's form cannot change them.
 - Message 1 keeps the role `system`, also when the form was used. Marking the text does not change
   the weight that a model gives to that role; this is part of the risk that remains.
 
@@ -368,6 +374,9 @@ B.5 **Validity details.**
   `[S8E7]` and `[S9E1]` are not.
 - Anything in square brackets that starts like a tag but is not exactly one, such as
   `[F2, F4]` or `[F9]`, is an invalid tag. The violation says to write each tag on its own.
+- Words must say something. Every section holds at least one word with a letter, and every argument
+  point and every reason has at least 5 such words besides its citations. A ruling like `1. [F1]` has
+  the right form but gives no reason. This minimum cannot tell a good reason from a bad one.
 - An answer that contains one of the protocol's own marks (`<!-- agent:` or `<!-- /agent:`,
   C.1) is invalid. Otherwise an agent could end its own quoted block and write in the
   Tribunal's voice, where G5 trusts the text.
@@ -410,6 +419,7 @@ A run that was aborted has no Bench and no Rulings: the header gives the stop re
 any arguments already heard.
 
 Details of C.1:
+- The question is written on one line, so that text from the form cannot look like a part of the protocol.
 - The `Role` column holds the role ID as written in Appendix A, such as `judge_a`.
 - The Bench's row labels are exactly `Verdict`, `Main principle` and `Doubt`. For a judge with
   no valid ruling, its Verdict cell says "No valid ruling".
@@ -826,13 +836,21 @@ Details of J:
   incomplete run must not look like a passed one.
 - G6 compares `budget.json` with the `calls` rows that have a cost (Appendix D), and the run's
   status with the `runs` row. Requests that got no answer have no cost, so they are not compared.
+- G4 does not count a paragraph that also stands in the case file or in an accepted argument: every
+  judge reads those, so a judge that quotes an advocate has leaked nothing.
+- G4 also checks what was sent, so that nothing can be added or left out afterwards. Every attempt in
+  `budget.json` has its saved request and response. Each request has exactly the messages of Appendix A,
+  plus the two of a repair from the second attempt on. Its message 1 has the hash `case_file_sha256`.
+  For a judge, message 2 holds the four accepted arguments. A repair ends with the request of
+  Appendix E.
 - G4 reads quoted text (A.3) without the `>` at the start of its lines, so that quoting cannot hide
   another agent's text.
 - G7 checks each run against the version that it used, not against today's prompt, so that a new
   prompt version does not make an older run fail. For each role it fails when:
   - the kept copy of the version that the run used is missing, or is not that role and version;
   - the hash of that copy differs from the hash in `run.json`, so the copy or the run was changed;
-  - `budget.json` or `protocol.md` names another version than `run.json`;
+  - `budget.json` or `protocol.md` names another version than `run.json`, or `run.json` names the prompt
+    file of another role;
   - a saved request did not send the body of that version as its role prompt;
   - the current prompt file has no kept copy of its own version, or differs from it in any byte. So a
     text that was changed without a new version number is caught, whatever version the run used.
@@ -920,6 +938,12 @@ Lesson 6: keep the questions alongside the answers.
 | 0.10.0 | G7 also reads the prompt that was really sent (J) | A run can now name any released version, so the version it names must be shown to be the one it sent |
 | 0.10.0 | GitHub also searches the Git history for secrets, checks the libraries for known vulnerabilities and checks the committed runs (Part 4) | The security review. The pre-commit check only works on a computer where it was switched on |
 | 0.10.0 | The rule for `main` was switched on by the agent, after the human's decision (Part 4) | The old sentence said that the human would do it |
+| 0.10.1 | A point or a reason needs at least 5 words besides its citations, and every section at least one (B.5) | A fresh reviewer had a ruling accepted whose reasons were only `1. [F1]`. In the committed runs the shortest point or reason has 24 words |
+| 0.10.1 | A kept prompt version can never change, checked in the Git history (Part 4) | The reviewer changed the current prompts and their kept copies together, and every committed run still passed G7 |
+| 0.10.1 | G4 checks the whole of each saved request, and that none is missing (J) | The reviewer added an order to a saved request and deleted another request, and every gate passed |
+| 0.10.1 | G4 does not count text that every judge reads (J) | A judge that quoted an advocate was reported as leaking |
+| 0.10.1 | The notice names the question; the note and what is not allowed start with `- ` (A.3) | The notice could make an agent ignore the official question, and a charge sheet file could still forge a heading or a mark |
+| 0.10.1 | The question in `protocol.md` is written on one line (C.1); names are searched too (Part 4) | A question with line breaks could draw a false Bench. A key could stand in the name of a file or a branch |
 
 ## M. Prompt file format
 
