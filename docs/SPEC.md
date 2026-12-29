@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.9.4** (Phase 3c, ninth turn of the spiral: a public website with a read-only
-case, and backup models for models that fail). The change log is
+Spec version **0.9.5** (Phase 4, tenth turn of the spiral: the public website is live and is being
+hardened). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -673,6 +673,10 @@ H.5 **Routes.** The server binds to 127.0.0.1, or to Render's address when hoste
 | `GET /cases/{id}/run.zip` | the whole run folder, `raw/` included; 404 while the run is `running`, or if it has no folder |
 | `GET /health` | answers 200 without calling OpenRouter, for Render's checks |
 
+Every `GET` route also answers `HEAD`, with the same status and headers as `GET` and without a body.
+Uptime checks, link checkers and link previews ask this way, and a refusal (405) looks like a broken
+site to them.
+
 Every page, error pages included, carries a Content-Security-Policy that allows no script and
 nothing from other sites. The page's own style is allowed by its SHA-256, not by `unsafe-inline`.
 It is a second lock behind the escaping of agent text (pitfall 12).
@@ -843,6 +847,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.2 | Details of the website: runs that cannot start, missing run folders, downloads that do not exist yet, a strict style rule, and a test for the server-error page (H.4, H.4.1, H.5) | Found while planning the build. A damaged database can cause the error page in a test, so it no longer waits for a human check |
 | 0.9.3 | One server process, fixed in the code; versions, health check and publishing in `render.yaml` (H.7) | Render's and uvicorn's docs, read while building: a host variable could have started several processes, and so several trials at once |
 | 0.9.4 | The 180 seconds cover the whole request (E); refused requests from other sites, one check at a time, remembered refusals, a stored case that cannot start (H.4.1); more kinds of damaged folders (H.6) | A fresh reviewer found and reproduced these gaps before the pull request. The first could have blocked the public site for good |
+| 0.9.5 | `HEAD` is answered like `GET` (H.5); the public address (H.7) | Seen on the live site: it answered 405 to `HEAD` on every page |
 
 ## M. Prompt file format
 

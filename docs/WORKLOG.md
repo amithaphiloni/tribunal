@@ -683,7 +683,7 @@ SPEC Appendix L lists each change from 0.8.0 to 0.9.4 with its reason. The large
 2. Then create the Render account, connect the repository, and type the key into Render's own
    settings. After that, one trial on the public site shows whether everything works there.
 
-## 2026-12-29: Phase 4, launch and hardening (ninth turn of the spiral)
+## 2026-12-29: Phase 4, launch and hardening (tenth turn of the spiral)
 
 *Status: being built.*
 
