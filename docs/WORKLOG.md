@@ -685,7 +685,7 @@ SPEC Appendix L lists each change from 0.8.0 to 0.9.4 with its reason. The large
 
 ## 2026-12-29: Phase 4, launch and hardening (tenth turn of the spiral)
 
-*Status: built, and waiting for the human's review.*
+*Status: merged on 29 December 2026 (pull request 6), published by Render and checked live.*
 
 ### Intent
 Record the launch with evidence, repair what the live site showed, and let GitHub run every check on
@@ -750,13 +750,45 @@ GitHub Actions.
   existed. The pull request links the run that passed.
 
 **Not yet verified**
-- The live site answers `HEAD` only after this pull request is merged and Render has published it.
+- `HEAD` on the live site. *(Settled the same day, after the merge: see "After the merge".)*
 - The backup model has still never answered a real request.
 
 ### Audit trail: spec changes and why
 SPEC Appendix L, 0.9.5.
 
-### Open for the human
+### Open for the human (both settled on 29 December)
 1. Read and merge the pull request. Render then publishes it.
 2. Decide whether `main` should refuse a merge until the GitHub checks pass (FRAMING item 18). Pull
    requests are already required; the checks are not yet.
+
+### After the merge
+The human merged pull request 6 at 13:24 UTC (`4aa3a47`). The same checks passed on `main`
+([run 52530188494](https://github.com/amithaphiloni/tribunal/actions/runs/52530188494)).
+
+**1. `main` now refuses a merge until the checks pass.** The human said yes, and the agent changed the
+rule through GitHub's API. The rule was read before and after, and every field was compared:
+
+| Field | Before | After |
+|---|---|---|
+| Required checks | none | `pytest, ruff and mypy`, accepted only from GitHub Actions |
+| Pull request required | yes | yes |
+| Applies to administrators too | yes | yes |
+| Conversations must be resolved | yes | yes |
+| Force pushes, deleting `main` | blocked | blocked |
+
+The other fields are unchanged too. With this, FRAMING item 18 is met. A merge with a failing check has
+not been tried. A branch does not have to be up to date with `main` before it is merged: that would be
+another setting, and it was not asked for.
+
+**2. Render has published the merge.** Checked twice, at 13:25 and 13:26 UTC:
+
+| Address | `GET` | `HEAD` |
+|---|---|---|
+| `/` | 200 | 200, no body |
+| `/cases/2026-12-28T12-36-10Z` | 200 | 200, no body |
+| `/cases/2026-12-29T12-55-43Z` | 200 | 200, no body |
+| `/health` | 200 | 200, no body |
+
+Shortly before, at 13:25:34 UTC, the old version still answered 405 to `HEAD`. The trial of 29 December
+was marked "temporary" until this restart. It came back from its committed folder without that mark, so
+a restart keeps committed trials, now seen on the live site.
