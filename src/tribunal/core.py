@@ -10,7 +10,7 @@ from typing import Any, Literal
 import httpx
 
 from tribunal import database
-from tribunal.casefile import case_file_hash, data_block, quoted
+from tribunal.casefile import case_file_hash, data_block, one_line, quoted
 from tribunal.errors import SetupError
 from tribunal.openrouter import (
     COST_STOP,
@@ -302,7 +302,7 @@ class _AttemptJournal:
 
 def _repair(answer: str, violations: list[str]) -> list[Message]:
     """The last invalid answer and what is wrong with it (Appendix E)."""
-    problems = "\n".join(f"- {v}" for v in violations)
+    problems = "\n".join(f"- {one_line(v)}" for v in violations)
     return [
         {"role": "assistant", "content": answer if answer.strip() else "(empty answer)"},
         {"role": "user", "content": f"Your answer is invalid:\n{problems}\n"
