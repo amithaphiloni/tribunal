@@ -164,3 +164,4 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | SPEC | Tests |
 |---|---|
 | H.5: `HEAD` is answered like `GET`, without a body | `tests/test_public_site.py` |
+| Part 4: the checks on GitHub run on every pull request and on `main`, without secrets, read-only | `tests/test_ci.py` |

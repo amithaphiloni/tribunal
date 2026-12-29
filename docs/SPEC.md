@@ -144,7 +144,12 @@ Five kinds of check cover five kinds of fault:
 The tools enforce the checks:
 - A Stop hook runs ruff, mypy and pytest before the agent may finish.
 - A pre-commit check refuses secrets.
-- From Phase 4, GitHub Actions runs every check on every pull request, and branch protection blocks the merge until they pass.
+- From Phase 4, GitHub Actions runs pytest, ruff and mypy on every pull request and on every change
+  of `main`, on Linux (`.github/workflows/checks.yml`). It uses the fake LLM only. It has no secrets
+  and may only read the repository. The actions it uses are pinned to exact commits, and Python and
+  uv have the versions of `render.yaml`, so what is checked is what is hosted.
+- Branch protection on `main` blocks a merge until these checks pass. The human switches this on in
+  GitHub's settings.
 - Only the human merges.
 
 Whether the judges reason *well* is a separate question from whether the code follows
@@ -848,6 +853,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.3 | One server process, fixed in the code; versions, health check and publishing in `render.yaml` (H.7) | Render's and uvicorn's docs, read while building: a host variable could have started several processes, and so several trials at once |
 | 0.9.4 | The 180 seconds cover the whole request (E); refused requests from other sites, one check at a time, remembered refusals, a stored case that cannot start (H.4.1); more kinds of damaged folders (H.6) | A fresh reviewer found and reproduced these gaps before the pull request. The first could have blocked the public site for good |
 | 0.9.5 | `HEAD` is answered like `GET` (H.5); the public address (H.7) | Seen on the live site: it answered 405 to `HEAD` on every page |
+| 0.9.5 | What GitHub Actions runs and may do (Part 4) | A check that runs on every pull request must not be able to spend quota, read a key or change the repository |
 
 ## M. Prompt file format
 
