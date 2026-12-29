@@ -27,10 +27,8 @@ PATTERNS = {
 
 
 def git(*args: str) -> str:
-    result = subprocess.run(
-        ["git", *args], capture_output=True, text=True, encoding="utf-8", check=True
-    )
-    return result.stdout
+    result = subprocess.run(["git", *args], capture_output=True, check=True)
+    return result.stdout.decode("utf-8", "replace")
 
 
 def is_secrets_file(path: str) -> bool:
@@ -38,20 +36,32 @@ def is_secrets_file(path: str) -> bool:
     return (name == ".env" or name.startswith(".env.")) and name != ".env.example"
 
 
+def secrets_in(text: str) -> list[str]:
+    """The kinds of secret that this text seems to hold."""
+    return [label for label, pattern in PATTERNS.items() if re.search(pattern, text)]
+
+
+def has_full_history() -> bool:
+    return git("rev-parse", "--is-shallow-repository").strip() == "false"
+
+
 def main() -> int:
     problems = []
-    for path in git("diff", "--cached", "--name-only", "--diff-filter=ACMR").splitlines():
+    names = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
+    for path in names.split("\0"):  # with -z, Git does not put quotes around odd names
         if is_secrets_file(path):
-            problems.append(f"{path}: secrets file must never be committed")
+            problems.append(f"{path!a}: secrets file must never be committed")
 
-    current = "?"
-    for line in git("diff", "--cached", "-U0", "--no-color").splitlines():
-        if line.startswith("+++ "):
+    current, in_header = "?", True
+    for line in git("diff", "--cached", "-U0", "--no-color").split("\n"):
+        if line.startswith("diff --git "):
+            in_header = True
+        elif line.startswith("@@"):
+            in_header = False
+        elif in_header and line.startswith("+++ "):
             current = line[6:] if line.startswith("+++ b/") else line[4:]
-        elif line.startswith("+") and not line.startswith("+++"):
-            for label, pattern in PATTERNS.items():
-                if re.search(pattern, line):
-                    problems.append(f"{current}: looks like a {label}")
+        elif not in_header and line.startswith("+"):
+            problems += [f"{current!a}: looks like a {label}" for label in secrets_in(line)]
 
     if problems:
         print("Commit blocked by .githooks/check_secrets.py:", file=sys.stderr)

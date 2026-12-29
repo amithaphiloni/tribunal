@@ -6,6 +6,8 @@ hold one itself.
 
 from __future__ import annotations
 
+import importlib
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -13,7 +15,7 @@ from pathlib import Path
 import pytest
 from support import REPO_ROOT
 
-SCRIPT = REPO_ROOT / ".githooks" / "search_history.py"
+HOOKS = REPO_ROOT / ".githooks"
 FAKE_KEY = "sk-or-" + "v1-" + "0123456789abcdef" * 4
 SECRETS = {
     "OpenRouter key": FAKE_KEY,
@@ -24,6 +26,8 @@ SECRETS = {
     "Google API key": "AIza" + "A1b2C" * 7,
     "Render key": "rnd_" + "A1b2" * 7,
     "private key": "-----BEGIN RSA " + "PRIVATE KEY-----",
+    "API key (sk-)": "sk-" + "A1b2" * 9,
+    "filled OPENROUTER_API_KEY": "OPENROUTER_API_" + "KEY=" + "abcd1234",
 }
 
 
@@ -51,9 +55,9 @@ def repo(tmp_path: Path) -> Path:
     return folder
 
 
-def scan(repo: Path) -> subprocess.CompletedProcess[str]:
+def scan(repo: Path, script: str = "search_history.py") -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 (our own script)
-        [sys.executable, str(SCRIPT)], cwd=repo,
+        [sys.executable, str(HOOKS / script)], cwd=repo,
         capture_output=True, text=True, encoding="utf-8", check=False)
 
 
@@ -120,5 +124,148 @@ def test_a_copy_without_its_full_history_fails(repo: Path, tmp_path: Path) -> No
     commit(repo, "notes.txt", "gone")
     git(tmp_path, "clone", "-q", "--depth", "1", repo.as_uri(), "shallow")
     done = scan(tmp_path / "shallow")
+    assert done.returncode == 1
+    assert "full history" in done.stderr
+
+
+# --------------------------------------------------------------------- found by the reviewer
+
+
+def test_the_list_of_made_up_secrets_covers_every_pattern(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(HOOKS))
+    patterns = importlib.import_module("check_secrets").PATTERNS
+    assert set(SECRETS) == set(patterns)
+
+
+def test_every_kind_of_secret_beside_a_zero_byte_is_found(repo: Path) -> None:
+    # Dumps and databases hold such text: the word before must not hide the start of the secret.
+    for n, secret in enumerate(SECRETS.values()):
+        commit(repo, f"dump{n}.bin", f"name\0{secret}\0next\0")
+    done = scan(repo)
+    assert done.returncode == 1
+    for n, label in enumerate(SECRETS):
+        assert re.search(rf"dump{n}\.bin \(\w+\): looks like a {re.escape(label)}\n", done.stderr)
+
+
+def test_a_secret_on_a_branch_that_exists_only_on_the_server_is_found(
+    repo: Path, tmp_path: Path
+) -> None:
+    # GitHub's copy holds the other branches as remote ones.
+    git(repo, "checkout", "-q", "-b", "other")
+    commit(repo, "notes.txt", FAKE_KEY)
+    git(repo, "checkout", "-q", "main")
+    git(tmp_path, "clone", "-q", repo.as_uri(), "copy")
+    assert_found(tmp_path / "copy", "notes.txt", FAKE_KEY)
+
+
+def test_a_secrets_file_in_a_folder_with_an_accent_is_found(repo: Path) -> None:
+    (repo / "clés").mkdir()
+    commit(repo, "clés/.env", "x")
+    assert_found(repo, "secrets file was committed", FAKE_KEY)
+
+
+def test_a_secret_in_the_name_of_a_file_is_found_and_not_shown(repo: Path) -> None:
+    commit(repo, f"{FAKE_KEY}.txt", SECRETS["AWS access key"])
+    assert_found(repo, "the name of a file", FAKE_KEY)
+    assert_found(repo, "looks like a AWS access key", SECRETS["AWS access key"])
+
+
+@pytest.mark.parametrize("kind", ["branch", "tag"])
+def test_a_secret_in_the_name_of_a_branch_or_tag_is_found_and_not_shown(
+    repo: Path, kind: str
+) -> None:
+    git(repo, kind, FAKE_KEY)
+    assert_found(repo, "the name of a branch or tag", FAKE_KEY)
+
+
+def test_a_replaced_object_does_not_hide_the_original(repo: Path) -> None:
+    commit(repo, "notes.txt", FAKE_KEY)
+    commit(repo, "clean.txt", "clean")
+    git(repo, "replace", git(repo, "rev-parse", "HEAD:notes.txt"),
+        git(repo, "rev-parse", "HEAD:clean.txt"))
+    assert_found(repo, "notes.txt", FAKE_KEY)
+
+
+def test_an_odd_file_name_does_not_stop_an_honest_search(repo: Path) -> None:
+    commit(repo, "a\u2028b\u0085c.txt", "fine")
+    done = scan(repo)
+    assert done.returncode == 0, done.stderr
+
+
+# --------------------------------------------------------------------- the check before a commit
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [("notes.txt", FAKE_KEY), ("notes.txt", f"++ {SECRETS['AWS access key']}"), ("clés/.env", "x")],
+    ids=["a key", "a line that starts with ++", "a folder with an accent"],
+)
+def test_the_check_before_a_commit_refuses(repo: Path, name: str, text: str) -> None:
+    (repo / name).parent.mkdir(exist_ok=True)
+    (repo / name).write_text(text + "\n", encoding="utf-8")
+    git(repo, "add", "-f", name)
+    done = scan(repo, "check_secrets.py")
+    assert done.returncode == 1
+    assert "Commit blocked" in done.stderr
+
+
+def test_the_check_before_a_commit_lets_an_honest_change_through(repo: Path) -> None:
+    (repo / "notes.txt").write_text("fine\n", encoding="utf-8")
+    git(repo, "add", "notes.txt")
+    assert scan(repo, "check_secrets.py").returncode == 0
+
+
+# --------------------------------------------------------------------- kept prompt versions
+
+KEPT = "prompts/released/jon/1.0.0.md"
+
+
+@pytest.fixture
+def released(repo: Path) -> Path:
+    (repo / KEPT).parent.mkdir(parents=True)
+    commit(repo, KEPT, "The first version.\n")
+    return repo
+
+
+def test_new_kept_versions_are_fine(released: Path) -> None:
+    git(released, "checkout", "-q", "-b", "next")
+    commit(released, "prompts/released/jon/1.1.0.md", "The next version.\n")
+    git(released, "checkout", "-q", "main")
+    commit(released, "readme.md", "Something else.\n")
+    git(released, "merge", "-q", "--no-ff", "-m", "Merge", "next")
+    done = scan(released, "check_released.py")
+    assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize("how", ["changed", "changed and put back", "deleted", "renamed",
+                                 "changed by a merge"])
+def test_a_kept_version_can_never_change(released: Path, how: str) -> None:
+    if how == "deleted":
+        git(released, "rm", "-q", KEPT)
+        git(released, "commit", "-q", "-m", "Delete it")
+    elif how == "renamed":
+        git(released, "mv", KEPT, "prompts/released/jon/1.0.1.md")
+        git(released, "commit", "-q", "-m", "Rename it")
+    elif how == "changed by a merge":
+        git(released, "checkout", "-q", "-b", "next")
+        commit(released, "next.txt", "next")
+        git(released, "checkout", "-q", "main")
+        commit(released, "main.txt", "main")
+        git(released, "merge", "-q", "--no-commit", "--no-ff", "next")
+        commit(released, KEPT, "Another text.\n")
+    else:
+        commit(released, KEPT, "Another text.\n")
+        if how == "changed and put back":
+            commit(released, KEPT, "The first version.\n")
+    done = scan(released, "check_released.py")
+    assert done.returncode == 1
+    assert KEPT in done.stderr
+
+
+def test_kept_versions_cannot_be_checked_without_the_full_history(
+    released: Path, tmp_path: Path
+) -> None:
+    git(tmp_path, "clone", "-q", "--depth", "1", released.as_uri(), "shallow")
+    done = scan(tmp_path / "shallow", "check_released.py")
     assert done.returncode == 1
     assert "full history" in done.stderr
