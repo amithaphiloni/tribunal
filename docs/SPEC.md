@@ -148,8 +148,8 @@ The tools enforce the checks:
   of `main`, on Linux (`.github/workflows/checks.yml`). It uses the fake LLM only. It has no secrets
   and may only read the repository. The actions it uses are pinned to exact commits, and Python and
   uv have the versions of `render.yaml`, so what is checked is what is hosted.
-- Branch protection on `main` blocks a merge until these checks pass. The human switches this on in
-  GitHub's settings.
+- Branch protection on `main` blocks a merge until these checks pass. The human decided this on
+  29 December 2026, and the agent then switched it on. It accepts the result of GitHub Actions only.
 - Only the human merges.
 
 Whether the judges reason *well* is a separate question from whether the code follows
