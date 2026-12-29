@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import typer
 import uvicorn
 import yaml
 from fastapi.testclient import TestClient
@@ -94,9 +95,14 @@ def test_one_process_serves_whatever_the_host_suggests(
     assert served[-1]["workers"] == 1
 
 
-def test_serve_has_no_option_to_open_the_site_by_hand(served: list[dict[str, Any]]) -> None:
-    help_text = serve("--help").output
-    assert set(re.findall(r"--[a-z-]+", help_text)) == {"--port", "--help"}
+def test_serve_has_no_option_to_open_the_site_by_hand() -> None:
+    # Read from the command itself: the help text hides hidden options, and it is coloured on
+    # GitHub, which splits the names.
+    from tribunal.cli import app
+
+    command = typer.main.get_command(app).commands["serve"]  # type: ignore[attr-defined]
+    names = {name for p in command.params for name in (*p.opts, *p.secondary_opts)}
+    assert names == {"--port"}
 
 
 def test_the_server_starts_without_a_key(

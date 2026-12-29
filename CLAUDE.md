@@ -29,7 +29,8 @@ The repo is graded as evidence of disciplined agent direction, not only as an ap
   The free quota is about 50 requests a day, and a run uses 7–21. Never start a real
   run without the human asking for one.
 - Two front doors on one core: a CLI and a **public website** (FastAPI, SQLite) on Render's
-  free plan. It binds to 127.0.0.1 locally, and to Render's address only when hosted.
+  free plan, live at https://tribunal-mmv5.onrender.com. It binds to 127.0.0.1 locally, and to
+  Render's address only when hosted.
 - **Public mode** (only on Render): anyone can start the official case, without an account
   or code; the charge sheet is read-only. One trial at a time, and only with at least 21
   free requests left today; otherwise say why and show past cases.
@@ -56,7 +57,7 @@ CLAUDE.md                 this file
 .claude/settings.json     hooks: guard.py (PreToolUse), stop_checks.py (Stop)
 .claude/rules/prompts.md  loads when prompts/** is touched: version bumps
 .githooks/                pre-commit secret check (enable: git config core.hooksPath .githooks)
-.github/                  PR template = Merge-Readiness Pack; (Phase 4) workflows
+.github/                  PR template = Merge-Readiness Pack; workflows/checks.yml: CI, fake LLM, no secrets
 docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md, screenshots/
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs

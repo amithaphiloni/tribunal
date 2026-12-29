@@ -1,0 +1,43 @@
+# Every check on every pull request and on main (SPEC Part 4).
+# The tests use a fake model: there is no key here, nothing is sent to OpenRouter, and the
+# job may only read the repository.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: pytest, ruff and mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to exact commits; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # The same versions as in render.yaml.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.12.5"
+          python-version: "3.14.7"
+          enable-cache: false
+      - name: Install the locked libraries
+        run: uv sync --frozen
+      - name: ruff
+        run: uv run --frozen ruff check .
+      - name: mypy
+        if: ${{ !cancelled() }}
+        run: uv run --frozen mypy src
+      - name: pytest
+        if: ${{ !cancelled() }}
+        run: uv run --frozen pytest -q

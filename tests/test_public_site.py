@@ -11,6 +11,7 @@ import inspect
 import io
 import re
 import shutil
+import socket
 import threading
 import time
 import zipfile
@@ -20,6 +21,7 @@ from urllib.parse import urlparse
 
 import httpx
 import pytest
+import uvicorn
 from fakes import START_RUN_ID, FakeClock, FakeOpenRouter, FakeSleep, content_text, http_error
 from fastapi.testclient import TestClient
 from support import (
@@ -577,3 +579,42 @@ def test_a_trial_whose_thread_cannot_start_does_not_block_the_site(
         wait_for_the_end(client, run_id)
     assert re.search(r"\bstopped\b", text_of(page), re.I)
     assert "JUSTIFIED" not in page.text
+
+
+# --------------------------------------------------------------------- HEAD, seen on the live site
+
+
+@pytest.mark.parametrize("public", [True, False])
+def test_head_is_answered_like_get(tmp_path: Path, public: bool) -> None:
+    # H.5: the same status and headers, on every GET route and on error pages.
+    add_committed_run(tmp_path)
+    case = f"/cases/{COMMITTED_RUN}"
+    with client_for(tmp_path, FakeOpenRouter(), public=public) as client:
+        for path in ("/", "/health", case, f"{case}/protocol.md", f"{case}/budget.json",
+                     f"{case}/run.zip", "/cases/none", f"{case}/none", "/none", "/cases"):
+            get, head = client.get(path), client.head(path)
+            assert head.status_code == get.status_code, path
+            assert dict(head.headers) == dict(get.headers), path
+        assert client.head("/").status_code == 200
+        assert client.head("/cases/none").status_code == 404
+
+
+def test_a_real_server_sends_no_body_for_head(tmp_path: Path) -> None:
+    # The test client drops a body by itself, so this one reads the connection.
+    with client_for(tmp_path, FakeOpenRouter()) as client:
+        app = client.app
+    listener = socket.create_server(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error"))  # type: ignore[arg-type]
+    thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(listener.getsockname(), timeout=10) as connection:
+            connection.sendall(b"HEAD / HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n")
+            received = b"".join(iter(lambda: connection.recv(65536), b""))
+    finally:
+        server.should_exit = True
+        thread.join(10)
+    head, _, body = received.partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.1 200"), head
+    assert b"content-security-policy" in head.lower()
+    assert body == b""

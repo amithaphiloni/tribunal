@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "run_id": "2026-12-29T12-55-43Z",
+  "status": "complete",
+  "currency": "USD",
+  "source": "openrouter",
+  "cost_cap_usd": 0,
+  "agents": [
+    {
+      "role": "jon",
+      "kind": "advocate",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548944-MKffuK31b2PBjEwseX9Q",
+          "prompt_tokens": 2831,
+          "completion_tokens": 360,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 6435,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:55:50Z"
+        }
+      ],
+      "prompt_tokens": 2831,
+      "completion_tokens": 360,
+      "total_tokens": 3191,
+      "cost_usd": 0
+    },
+    {
+      "role": "tyrion",
+      "kind": "advocate",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548944-Khtr0ErahlHaMQweFlUo",
+          "prompt_tokens": 2850,
+          "completion_tokens": 452,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 8635,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:55:52Z"
+        }
+      ],
+      "prompt_tokens": 2850,
+      "completion_tokens": 452,
+      "total_tokens": 3302,
+      "cost_usd": 0
+    },
+    {
+      "role": "daenerys",
+      "kind": "advocate",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548944-BG4cQDlnIVAcm4b6YdjP",
+          "prompt_tokens": 2841,
+          "completion_tokens": 447,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 15921,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:56:00Z"
+        }
+      ],
+      "prompt_tokens": 2841,
+      "completion_tokens": 447,
+      "total_tokens": 3288,
+      "cost_usd": 0
+    },
+    {
+      "role": "grey_worm",
+      "kind": "advocate",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548944-9jAvN9cTBz7E4Pkz7Sdr",
+          "prompt_tokens": 2782,
+          "completion_tokens": 409,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 9240,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:55:53Z"
+        }
+      ],
+      "prompt_tokens": 2782,
+      "completion_tokens": 409,
+      "total_tokens": 3191,
+      "cost_usd": 0
+    },
+    {
+      "role": "judge_a",
+      "kind": "judge",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548960-xNUPUJPRGEnmhSadrEHx",
+          "prompt_tokens": 4664,
+          "completion_tokens": 434,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 6938,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:56:07Z"
+        }
+      ],
+      "prompt_tokens": 4664,
+      "completion_tokens": 434,
+      "total_tokens": 5098,
+      "cost_usd": 0
+    },
+    {
+      "role": "judge_b",
+      "kind": "judge",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548960-ShQ5iGxtw13A3GJB4W1j",
+          "prompt_tokens": 4681,
+          "completion_tokens": 597,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 9557,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:56:09Z"
+        }
+      ],
+      "prompt_tokens": 4681,
+      "completion_tokens": 597,
+      "total_tokens": 5278,
+      "cost_usd": 0
+    },
+    {
+      "role": "judge_c",
+      "kind": "judge",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+      "prompt_version": "1.0.0",
+      "attempts": [
+        {
+          "attempt": 1,
+          "model": "nvidia/nemotron-3.5-super-vl:free",
+          "answered_model": "nvidia/nemotron-3.5-super-vl:free",
+          "generation_id": "gen-1798548960-aDWLmHc5N9VFN7qpn5QM",
+          "prompt_tokens": 4684,
+          "completion_tokens": 528,
+          "reasoning_tokens": 0,
+          "cached_tokens": 0,
+          "cost_usd": 0,
+          "latency_ms": 9386,
+          "valid": true,
+          "error": null,
+          "created_at": "2026-12-29T12:56:09Z"
+        }
+      ],
+      "prompt_tokens": 4684,
+      "completion_tokens": 528,
+      "total_tokens": 5212,
+      "cost_usd": 0
+    }
+  ],
+  "totals": {
+    "prompt_tokens": 25333,
+    "completion_tokens": 3227,
+    "total_tokens": 28560,
+    "cost_usd": 0
+  }
+}

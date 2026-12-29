@@ -1,7 +1,7 @@
 # SPEC: Tribunal
 
-Spec version **0.9.4** (Phase 3c, ninth turn of the spiral: a public website with a read-only
-case, and backup models for models that fail). The change log is
+Spec version **0.9.5** (Phase 4, tenth turn of the spiral: the public website is live and is being
+hardened). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -144,7 +144,12 @@ Five kinds of check cover five kinds of fault:
 The tools enforce the checks:
 - A Stop hook runs ruff, mypy and pytest before the agent may finish.
 - A pre-commit check refuses secrets.
-- From Phase 4, GitHub Actions runs every check on every pull request, and branch protection blocks the merge until they pass.
+- From Phase 4, GitHub Actions runs pytest, ruff and mypy on every pull request and on every change
+  of `main`, on Linux (`.github/workflows/checks.yml`). It uses the fake LLM only. It has no secrets
+  and may only read the repository. The actions it uses are pinned to exact commits, and Python and
+  uv have the versions of `render.yaml`, so what is checked is what is hosted.
+- Branch protection on `main` blocks a merge until these checks pass. The human switches this on in
+  GitHub's settings.
 - Only the human merges.
 
 Whether the judges reason *well* is a separate question from whether the code follows
@@ -673,6 +678,10 @@ H.5 **Routes.** The server binds to 127.0.0.1, or to Render's address when hoste
 | `GET /cases/{id}/run.zip` | the whole run folder, `raw/` included; 404 while the run is `running`, or if it has no folder |
 | `GET /health` | answers 200 without calling OpenRouter, for Render's checks |
 
+Every `GET` route also answers `HEAD`, with the same status and headers as `GET` and without a body.
+Uptime checks, link checkers and link previews ask this way, and a refusal (405) looks like a broken
+site to them.
+
 Every page, error pages included, carries a Content-Security-Policy that allows no script and
 nothing from other sites. The page's own style is allowed by its SHA-256, not by `unsafe-inline`.
 It is a second lock behind the escaping of agent text (pitfall 12).
@@ -715,7 +724,8 @@ The run folder stays the evidence. The database must agree with it (gate G6).
   answer whose cost could not be read. `calls.verdict` is null unless the
   judge's answer was valid.
 
-H.7 **Hosting on Render** (its docs, read 2026-12-28).
+H.7 **Hosting on Render** (its docs, read 2026-12-28; running there since 2026-12-29).
+- The public address is https://tribunal-mmv5.onrender.com.
 - `render.yaml` describes one web service on the plan `free`. The key is declared there without a
   value (`sync: false`), so Render asks the human for it. No key is ever in the repository.
 - `tribunal serve` listens on 127.0.0.1. Only when Render's own variable `RENDER` is `true` does it
@@ -842,6 +852,8 @@ Lesson 6: keep the questions alongside the answers.
 | 0.9.2 | Details of the website: runs that cannot start, missing run folders, downloads that do not exist yet, a strict style rule, and a test for the server-error page (H.4, H.4.1, H.5) | Found while planning the build. A damaged database can cause the error page in a test, so it no longer waits for a human check |
 | 0.9.3 | One server process, fixed in the code; versions, health check and publishing in `render.yaml` (H.7) | Render's and uvicorn's docs, read while building: a host variable could have started several processes, and so several trials at once |
 | 0.9.4 | The 180 seconds cover the whole request (E); refused requests from other sites, one check at a time, remembered refusals, a stored case that cannot start (H.4.1); more kinds of damaged folders (H.6) | A fresh reviewer found and reproduced these gaps before the pull request. The first could have blocked the public site for good |
+| 0.9.5 | `HEAD` is answered like `GET` (H.5); the public address (H.7) | Seen on the live site: it answered 405 to `HEAD` on every page |
+| 0.9.5 | What GitHub Actions runs and may do (Part 4) | A check that runs on every pull request must not be able to spend quota, read a key or change the repository |
 
 ## M. Prompt file format
 

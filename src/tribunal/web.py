@@ -48,6 +48,7 @@ SITTING = "The Tribunal is already sitting. One trial is heard at a time."
 BEING_ASKED = ("Another visitor is asking for a trial at this moment. Reload this page in a few "
                "seconds to follow it.")
 REFUSAL_SECONDS = 30  # how long a refusal because of the quota is remembered (H.4.1)
+READ = ["GET", "HEAD"]  # the server leaves out the body of an answer to HEAD (H.5)
 STATUS_WORDS = {"running": "deliberating", "aborted": "stopped"}  # the others are shown as is
 
 # The form's names, the charge sheet's names, the labels, and the lines each one needs.
@@ -91,7 +92,7 @@ def create_app(
     # No generated API pages: they are not in H.5, and they load scripts from another site.
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.get("/")
+    @app.api_route("/", methods=READ)
     def home() -> Response:
         return site.home()
 
@@ -111,19 +112,19 @@ def create_app(
                 raise HTTPException(403, "A trial can only be started from this site's own page.")
             return site.convene({"defendant": defendant, "act": act, "question": question})
 
-    @app.get("/cases/{case_id}")
+    @app.api_route("/cases/{case_id}", methods=READ)
     def case(case_id: str) -> Response:
         return site.case(case_id)
 
-    @app.get("/cases/{case_id}/run.zip")
+    @app.api_route("/cases/{case_id}/run.zip", methods=READ)
     def archive(case_id: str) -> Response:
         return site.archive(case_id)
 
-    @app.get("/cases/{case_id}/{name}")
+    @app.api_route("/cases/{case_id}/{name}", methods=READ)
     def file(case_id: str, name: str) -> Response:
         return site.file(case_id, name)
 
-    @app.get("/health")
+    @app.api_route("/health", methods=READ)
     async def health() -> Response:  # async: it never waits for a busy worker thread
         return PlainTextResponse("ok")
 

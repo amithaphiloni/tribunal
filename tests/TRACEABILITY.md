@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.9.4 → tests
+# Traceability: SPEC 0.9.5 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -158,3 +158,10 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | H.4.1: other sites, one check at a time, remembered refusals, a case that cannot start | `tests/test_public_site.py` |
 | Criterion 17, H.7, N.1: the address, the port, one process, and `render.yaml` | `tests/test_hosting.py` |
 | Criterion 15, H.6, N.5.1: the database rebuilt from the run folders, unreadable folders skipped | `tests/test_rebuild.py` |
+
+## Added in Phase 4
+
+| SPEC | Tests |
+|---|---|
+| H.5: `HEAD` is answered like `GET`, without a body | `tests/test_public_site.py` |
+| Part 4: the checks on GitHub run on every pull request and on `main`, without secrets, read-only | `tests/test_ci.py` |
