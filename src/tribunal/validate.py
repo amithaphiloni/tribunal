@@ -11,6 +11,7 @@ from tribunal.roles import Kind
 
 VERDICTS = ("JUSTIFIED", "NOT JUSTIFIED")
 MAX_CLOSING_WORDS = 120
+MIN_ITEM_WORDS = 5  # of a point or a reason, besides its citations (B.5)
 
 # Must equal specs/output_formats.yaml; tribunal.setup refuses to run if they differ.
 HEADINGS: dict[Kind, tuple[str, ...]] = {
@@ -24,6 +25,7 @@ EPISODE_TAGS = {f"S{s}E{e}" for s, last in EPISODES.items() for e in range(1, la
 VALID_TAGS = FACT_TAGS | EPISODE_TAGS
 
 TAG_LIKE = re.compile(r"\[\s*([FS]\d[^\[\]\n]*)\]", re.IGNORECASE)
+IN_BRACKETS = re.compile(r"\[[^\[\]]*\]")
 ITEM_START = re.compile(r"^ {0,3}\d+\.\s+\S")
 PROTOCOL_MARK = re.compile(r"<!--\s*/?agent:", re.IGNORECASE)
 
@@ -58,6 +60,11 @@ def count_words(text: str) -> int:
     return sum(any(ch.isalnum() for ch in token) for token in text.split())
 
 
+def _real_words(text: str) -> int:
+    """Words with a letter, not counting what stands in square brackets, such as a citation."""
+    return sum(any(ch.isalpha() for ch in word) for word in IN_BRACKETS.sub(" ", text).split())
+
+
 def numbered_items(content: str) -> list[str]:
     """The numbered points of a section, each with the lines that continue it."""
     items: list[list[str]] = []
@@ -89,6 +96,18 @@ def section_violations(kind: Kind, answer: Answer) -> list[str]:
         f'The section "{name}" is empty.'
         for name, content in answer.sections
         if name in expected and not content
+    ]
+    out += [
+        f'The section "{name}" has no words.'
+        for name, content in answer.sections
+        if name in expected and content and not _real_words(content)
+    ]
+    out += [
+        f"{heading} {n} says too little: it needs at least {MIN_ITEM_WORDS} words besides its "
+        "citations."
+        for heading in ("Argument", "Reasons")
+        for n, item in enumerate(numbered_items(answer.section(heading) or ""), start=1)
+        if _real_words(item) < MIN_ITEM_WORDS
     ]
     if kind == "advocate":
         argument = answer.section("Argument")
