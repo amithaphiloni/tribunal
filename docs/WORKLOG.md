@@ -685,7 +685,7 @@ SPEC Appendix L lists each change from 0.8.0 to 0.9.4 with its reason. The large
 
 ## 2026-12-29: Phase 4, launch and hardening (tenth turn of the spiral)
 
-*Status: being built.*
+*Status: built, and waiting for the human's review.*
 
 ### Intent
 Record the launch with evidence, repair what the live site showed, and let GitHub run every check on
@@ -713,3 +713,45 @@ Started on the public site at 12:55 UTC and finished after 26 seconds. It is com
   folder. The 25 files were searched for a key, the account ID, a name and a path: none was found.
 - `tribunal check`: **G1 to G9 pass**, also on a database rebuilt from the folder. G8 notes 6 points that
   may hold a prediction without `Guess:`, which is a remark for the human reader.
+
+### Spec
+**0.9.5, before the code:** `HEAD` is answered like `GET` (H.5), what GitHub Actions runs and may do
+(Part 4), and the public address (H.7).
+
+### Context
+The live site; the first public trial; GitHub's current settings for `main`; SPEC Part 4 and FRAMING
+item 18.
+
+### Plan
+Four steps from the human, each committed when finished: the evidence, the documents, the `HEAD` fault,
+GitHub Actions.
+
+### Execution
+| Commit | What |
+|---|---|
+| `54343ae` | the first public trial |
+| `acffc66` | the launch, and the corrected documents |
+| `3c50cdd` | `HEAD` is answered like `GET` |
+| `094729d` | GitHub Actions: `.github/workflows/checks.yml` and its tests |
+
+### Verification (commands and results)
+- **The fault, seen first:** the live site answered 200 to `GET` and 405 to `HEAD` on `/`, on a case page
+  and on `/health`. The 3 new tests failed on the old code and pass now. One reads a real connection,
+  because the test client drops a body by itself.
+- `uv run pytest -q` → **652 passed**. `uv run ruff check .` → All checks passed. `uv run mypy src` → no
+  issues in 15 source files.
+- **No existing test was changed.** Tests were only added.
+- The workflow file matches the public schema for GitHub workflows. Its 4 tests failed before it
+  existed. The result of its first runs on GitHub is in the pull request.
+
+**Not yet verified**
+- The live site answers `HEAD` only after this pull request is merged and Render has published it.
+- The backup model has still never answered a real request.
+
+### Audit trail: spec changes and why
+SPEC Appendix L, 0.9.5.
+
+### Open for the human
+1. Read and merge the pull request. Render then publishes it.
+2. Decide whether `main` should refuse a merge until the GitHub checks pass (FRAMING item 18). Pull
+   requests are already required; the checks are not yet.
