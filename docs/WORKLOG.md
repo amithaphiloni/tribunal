@@ -740,9 +740,14 @@ GitHub Actions.
   because the test client drops a body by itself.
 - `uv run pytest -q` → **652 passed**. `uv run ruff check .` → All checks passed. `uv run mypy src` → no
   issues in 15 source files.
-- **No existing test was changed.** Tests were only added.
+- **The first run on GitHub failed, and rightly:** 651 passed, 1 failed. On GitHub the help text of
+  `tribunal serve` is coloured, and the colour codes split the option names that a test looked for. The
+  program was right and the test was fragile. The failure was reproduced on the laptop first.
+- **That one existing test was changed, and it became stricter:** it now reads the options of the command
+  itself. In a throwaway copy with a hidden option `--public` it fails; the help text would not have
+  shown that option. No other existing test was changed.
 - The workflow file matches the public schema for GitHub workflows. Its 4 tests failed before it
-  existed. The result of its first runs on GitHub is in the pull request.
+  existed. The pull request links the run that passed.
 
 **Not yet verified**
 - The live site answers `HEAD` only after this pull request is merged and Render has published it.
