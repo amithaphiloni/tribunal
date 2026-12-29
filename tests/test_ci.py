@@ -58,3 +58,21 @@ def test_actions_are_pinned_and_versions_match_the_host() -> None:
     setup = next(s for s in steps() if "setup-uv" in s.get("uses", ""))["with"]
     assert setup["version"] == versions["UV_VERSION"]
     assert setup["python-version"] == versions["PYTHON_VERSION"]
+
+
+def test_the_security_checks_run_in_the_job_that_blocks_a_merge() -> None:
+    # Part 4: the rule for `main` names one job, so a check in another job would block nothing.
+    assert [job["name"] for job in workflow()["jobs"].values()] == ["pytest, ruff and mypy"]
+    commands = [step["run"] for step in steps() if "run" in step]
+    history = "uv run --frozen python .githooks/search_history.py"
+    assert history in commands
+    checkout = next(s for s in steps() if s.get("uses", "").startswith("actions/checkout@"))
+    assert checkout["with"]["fetch-depth"] == 0, "the whole history"
+    assert any(c.startswith("uv audit --frozen") for c in commands)
+    assert not re.search(r"--ignore|--no-dev|--no-group", "\n".join(commands))
+    runs = next(c for c in commands if "tribunal check" in c)
+    assert "for run in runs/*/" in runs
+    # A failing step must not hide the result of the ones after it.
+    after_install = steps()[3:]
+    assert all(step.get("if", "${{ !cancelled() }}") == "${{ !cancelled() }}"
+               for step in after_install)

@@ -1,6 +1,7 @@
 # Every check on every pull request and on main (SPEC Part 4).
 # The tests use a fake model: there is no key here, nothing is sent to OpenRouter, and the
-# job may only read the repository.
+# job may only read the repository. The security checks are in the same job, because the rule
+# for `main` names this job: only its checks block a merge.
 name: checks
 
 on:
@@ -25,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # the whole history, to search it
       # The same versions as in render.yaml.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
@@ -41,3 +43,18 @@ jobs:
       - name: pytest
         if: ${{ !cancelled() }}
         run: uv run --frozen pytest -q
+      - name: Search the whole Git history for keys and tokens
+        if: ${{ !cancelled() }}
+        run: uv run --frozen python .githooks/search_history.py
+      - name: Check the locked libraries for known vulnerabilities
+        if: ${{ !cancelled() }}
+        run: uv audit --frozen --preview-features audit-command
+      - name: Check every committed run with the gates G1 to G9
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for run in runs/*/; do
+            echo "== $run"
+            uv run --frozen tribunal check "$run" || failed=1
+          done
+          exit $failed

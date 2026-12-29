@@ -161,7 +161,7 @@ The tools enforce the checks:
   uv have the versions of `render.yaml`, so what is checked is what is hosted.
 - The same job also does three checks for security, so that they block a merge too:
   - It searches the whole Git history for secrets, with the patterns of the pre-commit check
-    (`python .githooks/check_secrets.py --history`): every version of every file on every branch, and
+    (`python .githooks/search_history.py`): every version of every file on every branch, and
     every commit message. A copy of the repository without its full history fails, because a part
     that was not searched must not pass. A finding is reported without the secret itself.
   - It checks the locked libraries for known vulnerabilities (`uv audit`, which asks the public
