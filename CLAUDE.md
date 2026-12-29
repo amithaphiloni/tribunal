@@ -59,7 +59,8 @@ CLAUDE.md                 this file
 .claude/settings.json     hooks: guard.py (PreToolUse), stop_checks.py (Stop)
 .claude/rules/prompts.md  loads when prompts/** is touched: version bumps
 .githooks/                pre-commit secret check (enable: git config core.hooksPath .githooks);
-                          search_history.py: the same search in the whole Git history
+                          search_history.py: the same search in the whole Git history;
+                          check_released.py: no kept prompt version ever changes
 .github/                  PR template = Merge-Readiness Pack; workflows/checks.yml: CI, fake LLM, no secrets;
                           tests, history search, `uv audit`, gates on every committed run
 docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, SECURITY.md, WORKLOG.md, screenshots/

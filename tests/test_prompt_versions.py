@@ -201,3 +201,14 @@ def test_the_committed_runs_pass_every_gate(run_dir: Path) -> None:
         assert roles[role]["prompt_version"] == "1.0.0"
         assert sha256_bytes(kept(REPO_ROOT, role, "1.0.0").read_bytes()) == (
             roles[role]["prompt_sha256"])
+
+
+def test_g7_fails_when_a_kept_copy_is_stored_under_another_version(tmp_path: Path) -> None:
+    # The text and its hash are right; only the number of the kept copy is not its own.
+    run_dir = good_run(tmp_path)
+    repo = copy_repo(tmp_path / "repo")
+    write_text(kept(repo, "judge_a", NEXT), read_text(repo / prompt_rel_path("judge_a")))
+    edit_json(run_dir / "run.json", lambda r: r["roles"]["judge_a"].update(prompt_version=NEXT))
+    result = g7(run_dir, repo)
+    assert result.passed is False
+    assert "says that it is version" in result.detail

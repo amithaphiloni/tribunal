@@ -72,7 +72,10 @@ def test_the_security_checks_run_in_the_job_that_blocks_a_merge() -> None:
     assert not re.search(r"--ignore|--no-dev|--no-group", "\n".join(commands))
     runs = next(c for c in commands if "tribunal check" in c)
     assert "for run in runs/*/" in runs
-    # A failing step must not hide the result of the ones after it.
-    after_install = steps()[3:]
-    assert all(step.get("if", "${{ !cancelled() }}") == "${{ !cancelled() }}"
-               for step in after_install)
+    assert 'tribunal check "$run" || failed=1' in runs
+    assert runs.strip().endswith("done\nexit $failed"), "a failed gate fails the job"
+    assert "uv run --frozen python .githooks/check_released.py" in commands
+    # A failing step must not hide the result of the ones after it (the first is ruff).
+    after_ruff = steps()[4:]
+    assert len(after_ruff) == 6
+    assert all(step["if"] == "${{ !cancelled() }}" for step in after_ruff)

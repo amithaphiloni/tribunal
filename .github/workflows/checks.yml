@@ -46,6 +46,9 @@ jobs:
       - name: Search the whole Git history for keys and tokens
         if: ${{ !cancelled() }}
         run: uv run --frozen python .githooks/search_history.py
+      - name: Check that no kept prompt version was ever changed
+        if: ${{ !cancelled() }}
+        run: uv run --frozen python .githooks/check_released.py
       - name: Check the locked libraries for known vulnerabilities
         if: ${{ !cancelled() }}
         run: uv audit --frozen --preview-features audit-command
