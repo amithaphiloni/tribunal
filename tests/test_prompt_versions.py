@@ -100,15 +100,17 @@ def test_g7_fails_when_a_prompt_changes_but_its_version_does_not(tmp_path: Path)
 
 
 @pytest.mark.parametrize("newer", [False, True], ids=["still current", "an older version"])
+@pytest.mark.parametrize("old", ["Read all four fairly.", "first version, built"],
+                         ids=["the body", "the changelog"])
 def test_g7_fails_when_the_kept_copy_that_a_run_used_was_changed(
-    tmp_path: Path, newer: bool
+    tmp_path: Path, newer: bool, old: str
 ) -> None:
     run_dir = good_run(tmp_path)
     repo = copy_repo(tmp_path / "repo")
     if newer:
         release(repo, "judge_b", NEXT)
     assert g7(run_dir, repo).passed is True
-    edit(kept(repo, "judge_b", prompt_version("judge_b")), "Read all four fairly.", "Read them.")
+    edit(kept(repo, "judge_b", prompt_version("judge_b")), old, "Something else.")
     result = g7(run_dir, repo)
     assert result.passed is False
     assert "judge_b" in result.detail
