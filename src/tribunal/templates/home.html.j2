@@ -1,0 +1,68 @@
+{% extends "base.html.j2" %}
+{% block title %}The Tribunal: was Jon Snow justified?{% endblock %}
+{% block main_class %} class="narrow"{% endblock %}
+{% block main %}
+<section class="caption">
+  <p class="docket">Case {{ official.id }}</p>
+  <h1>{{ official.title }}</h1>
+  <p class="lead">Four advocates argue the case, and three judges each rule on it alone. Every one of
+  them is an AI agent. The three rulings stay side by side and are never combined.</p>
+</section>
+
+{% if notice %}
+<div class="notice" role="alert">
+  <p>{{ notice }}</p>
+  {% if running_id %}
+  <p><a href="/cases/{{ running_id }}">Follow the running trial</a></p>
+  {% endif %}
+</div>
+{% endif %}
+
+<section aria-labelledby="sheet">
+  <h2 id="sheet">The charge sheet</h2>
+  <form method="post" action="/cases">
+  {% if public %}
+  <dl class="sheet">
+    <div><dt>Defendant</dt><dd>{{ form.defendant }}</dd></div>
+    <div><dt>The act</dt><dd>{{ form.act }}</dd></div>
+    <div><dt>The question</dt><dd>{{ form.question }}</dd></div>
+  </dl>
+  {% else %}
+  {% for name, label, rows in fields %}
+  <div class="field">
+    <label for="{{ name }}">{{ label }}</label>
+    <textarea id="{{ name }}" name="{{ name }}" rows="{{ rows }}"{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>{{ form[name] }}</textarea>
+    {% if errors[name] %}
+    <p class="error" id="{{ name }}-error">{{ errors[name] }}</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+  {% if has_key %}
+  <button type="submit">Convene the Tribunal</button>
+  <p class="aside">A trial uses 7–21 of about 50 free model requests a day, and one trial is heard at a
+  time. It can take a few minutes.</p>
+  {% elif not notice %}
+  <p class="notice">{{ no_key }}</p>
+  {% endif %}
+  {% if public %}
+  <p class="aside">New trials are erased when this site restarts, so download any that you want to keep.
+  The trials already on record stay.</p>
+  {% endif %}
+  </form>
+</section>
+
+<section aria-labelledby="docket">
+  <h2 id="docket">Past cases</h2>
+  {% if cases %}
+  <ul class="cases">
+  {% for c in cases %}
+    <li><a href="/cases/{{ c.id }}">{{ c.when }}</a>
+      <span>{{ c.status }}{% if c.modified %}, edited charge sheet{% endif %}{% if c.temporary %}, temporary{% endif %}</span></li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p>No cases yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

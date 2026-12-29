@@ -40,6 +40,21 @@ tbody tr, tfoot tr { border-top: 1px solid var(--rule); }
   .columns.three article + article { border-left: 1px solid var(--rule); padding-left: 2rem; }
 }
 @media (min-width: 46rem) { .columns.two { grid-template-columns: repeat(2, 1fr); } }
+/* On a phone the three verdicts still stand side by side; longer texts follow, A to C. */
+@media screen and (max-width: 45.99rem) {
+  .bench { min-width: 0; }
+  .bench, .bench thead, .bench tbody, .bench th, .bench td { display: block; }
+  .bench thead td { display: none; }
+  .bench tr { display: grid; }
+  .bench thead tr, .bench tr.verdict { grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: .7rem; }
+  .bench thead th { font-size: .95rem; padding-right: 0; }
+  .bench tbody th { width: auto; padding-bottom: 0; }
+  .bench tr.verdict th { grid-column: 1 / -1; }
+  .bench tr.verdict td { font-size: .95rem; padding-right: 0; }
+  .bench tbody tr:not(.verdict) td::before { content: "Judge " attr(data-bench);
+    font-weight: 600; }
+}
 @media print {
   body { background: #fff; font-size: 10pt; }
   main { max-width: none; padding: 0; }

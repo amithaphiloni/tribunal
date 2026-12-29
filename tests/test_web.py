@@ -51,11 +51,6 @@ from support import (
     write_config,
 )
 
-pytestmark = pytest.mark.xfail(
-    strict=True, raises=NotImplementedError,
-    reason="Phase 3a: written from the SPEC before the code",
-)
-
 RUNNING_ID = "2001-01-01T00-00-00Z"
 
 

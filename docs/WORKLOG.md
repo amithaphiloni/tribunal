@@ -560,3 +560,124 @@ assumption A6 (free models follow the format), still wait for the first complete
 2. **The first complete real run.** When to try again, and whether to use another free model if the
    provider still refuses.
 3. **The deadline.** FRAMING A7 says that none is known. The lecturer gave 18 January 2027, 23:59.
+
+## 2026-12-28: Phase 3c, a public website (eighth turn of the spiral)
+
+*Status: built, and waiting for the human's review. The site is not online yet.*
+
+### Intent
+Turn the Tribunal into a public website that can run a full live trial, as the lecturer asked, and
+make a run survive a model that is rate-limited.
+
+### The second real run: stopped, no verdicts
+The human asked for one real run, started once. `uv run tribunal run` on `main` (`0747ef9`), at
+12:19 UTC, ended after 31 seconds:
+
+```
+Status: aborted
+Reason: stopped: a model did not answer after 3 tries (HTTP 429: Provider returned error). Try again later, or choose another free model in the configuration.
+```
+
+- **Why:** the same cause as on 21 December. All 4 saved replies name Google AI Studio, the
+  provider of Gemma 4 31B (free), at a limit it shares among many users
+  (`upstream_provider_shared_pool`). It was not our daily quota.
+- **What was sent:** 12 requests, all refused. No advocate and no judge answered. Cost 0.
+- **What was recorded:** all 12 requests are in the database, 3 per advocate. That is the rule that
+  SPEC 0.7.0 added.
+- `tribunal check` with the database: G4, G5, G6, G7 and G9 pass; G1, G2, G3 and G8 fail, each with
+  "has no accepted answer". That is right: a run without answers must not look like a passed one.
+- The folder `runs/2026-12-28T12-19-50Z` is not committed. It holds no verdicts, and its replies
+  contain the OpenRouter account ID.
+
+Over both runs this model refused **24 of 24 requests**, a week apart.
+
+### The third real run: complete, three verdicts
+After the backup models were built and all checks passed, the human asked for one more run, started
+once. At 12:36 UTC it completed in 22 seconds with exit code 0. It is committed in
+`runs/2026-12-28T12-36-10Z/`.
+
+| | Judge A, Duty and Right | Judge B, Harm and Liberty | Judge C, Power and Responsibility |
+|---|---|---|---|
+| Verdict | NOT JUSTIFIED | JUSTIFIED | JUSTIFIED |
+
+- **7 requests, 7 valid answers**, each at the first attempt. Nemotron 3.5 Super VL answered for every
+  role, so **the backup model was not used**. It has still only been tested with the fake model.
+- 25,549 tokens in, 3,400 out, 0 hidden reasoning tokens, cost 0.
+- `tribunal check` with the database: **G1 to G9 pass**. G8 notes 7 points that may hold a prediction
+  without `Guess:`. That is a remark for the human reader, not a failure (Appendix J).
+- The folder was searched for a key, an account ID, a name, an e-mail address and a computer path
+  before it was committed. None was found.
+
+### Spec
+**0.8.0, before the code.** The human's decisions and the lecturer's answers are in SPEC, FRAMING
+and CLAUDE.md. The "no hosting" rule is replaced. The reasons are in SPEC Appendix L.
+
+**0.9.0, before the code,** after the human's answer to the plan: the backup also steps in for a model
+that is unavailable, slow or down; hidden reasoning is off and recorded; public mode is read-only.
+**0.9.1 to 0.9.4** were written during the build, each before the code it describes.
+
+### Context
+The lecturer's answers of 28 December (listed in the Phase 3b entry); the saved replies; Render's
+docs (free plan, ports, `render.yaml`) and OpenRouter's docs and public model list, all read on
+2026-12-28.
+
+### Plan
+Six steps, agreed with the human: remove the account ID from saved replies; backup models; one real
+run; rebuild the database; the website; the Render file. Tests first in each step, shown failing, then
+committed together with the code. Push after each step.
+
+### Execution
+| Commit | What |
+|---|---|
+| `1e21ed8`, `e5e8a74` | the decisions, SPEC 0.8.0 and 0.9.0 |
+| `85d5bf3` | the account ID is removed from every saved reply |
+| `9320c97` | backup models; who really answered is recorded |
+| `259aa08` | the first complete real run |
+| `90c3703` | the database is rebuilt from the run folders |
+| `a1fa619` | the website, in public and local mode |
+| `805c551` | `tribunal serve` and `render.yaml` |
+| `bc02883` | seven faults found by the reviewer |
+
+### Verification (commands and results)
+- `uv run pytest -q` → **645 passed**, none marked as expected to fail any more.
+  `uv run ruff check .` → All checks passed. `uv run mypy src` → no issues in 15 source files.
+- **No existing test was weakened.** In `test_web.py` and `test_cli.py` only the marks "expected to
+  fail" were removed. The pre-flight test with 3 free requests is unchanged.
+- **Broken on purpose,** in throwaway copies; every break was caught:
+
+  | Break | Tests that failed |
+  |---|---|
+  | An unavailable model (404) does not switch to the backup | 1 |
+  | A bad key switches to the backup | 2 |
+  | A failed model is asked again | 13 |
+  | The configured model is recorded instead of the one that answered | 11 |
+  | Refused requests are not rebuilt | 3 |
+  | Damaged totals are accepted | 1 |
+  | An existing run is written again | 1 |
+  | Public mode accepts 7 free requests | 2 |
+  | Public mode reads the visitor's fields | 18 |
+  | Two visitors at the same moment are not kept apart | 1 |
+  | A trial that cannot start stays "running" | 1 |
+  | No rebuilding at startup | 11 |
+- **A fresh reviewer,** an agent that had not seen the build, read the branch against the SPEC and
+  reproduced seven faults. All are fixed. The 16 tests for them failed on the old code first. The worst
+  one: a stalled model never timed out, because OpenRouter's blank lines restarted the limit.
+- **Looked at, not only tested:** pages in a real browser at desktop and phone width. This found a
+  fault that no test had seen: on a phone, only Judge A's verdict was visible. The three verdicts now
+  stand side by side on a phone too. The button was pressed in both modes, with the fake model.
+- **A clean copy without a key,** started with the commands of `render.yaml`: the committed run is back,
+  the rebuilt database passes G1 to G9, and no trial can start. `render.yaml` matches Render's schema.
+
+**Not yet verified:**
+- The site has not run on Render, or on any Linux computer.
+- The backup model has never answered a real request.
+- One real run says little about how often the free models refuse or how long a trial takes.
+
+### Audit trail: spec changes and why
+SPEC Appendix L lists each change from 0.8.0 to 0.9.4 with its reason. The largest are the public site
+(the lecturer's answer) and the backup models (24 refused requests out of 24).
+
+### Open for the human
+1. Read and merge the pull request.
+2. Then create the Render account, connect the repository, and type the key into Render's own
+   settings. After that, one trial on the public site shows whether everything works there.

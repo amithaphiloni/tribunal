@@ -239,9 +239,9 @@ def _database_problems(db_path: Path, budget: Any) -> Iterator[str]:
     try:
         run = con.execute("SELECT status FROM runs WHERE id = ?", (budget["run_id"],)).fetchone()
         rows = con.execute(
-            "SELECT role, attempt, model, prompt_version, generation_id, prompt_tokens, "
-            "completion_tokens, reasoning_tokens, cached_tokens, cost_usd, valid FROM calls "
-            "WHERE run_id = ? AND cost_usd IS NOT NULL", (budget["run_id"],),
+            "SELECT role, attempt, model, answered_model, prompt_version, generation_id, "
+            "prompt_tokens, completion_tokens, reasoning_tokens, cached_tokens, cost_usd, "
+            "valid FROM calls WHERE run_id = ? AND cost_usd IS NOT NULL", (budget["run_id"],),
         ).fetchall()
     finally:
         con.close()
@@ -250,10 +250,11 @@ def _database_problems(db_path: Path, budget: Any) -> Iterator[str]:
         return
     if run[0] != budget["status"]:
         yield f"the database says {run[0]}, budget.json says {budget['status']}"
-    stored = {(r[0], r[1]): (*r[2:9], Decimal(r[9]), bool(r[10])) for r in rows}
+    stored = {(r[0], r[1]): (*r[2:10], Decimal(r[10]), bool(r[11])) for r in rows}
     listed = {
         (a["role"], t["attempt"]): (
-            a["model"], a["prompt_version"], t["generation_id"], t["prompt_tokens"],
+            t.get("model", a["model"]), t.get("answered_model"), a["prompt_version"],
+            t["generation_id"], t["prompt_tokens"],
             t["completion_tokens"], t["reasoning_tokens"], t["cached_tokens"],
             Decimal(t["cost_usd"]), t["valid"],
         )

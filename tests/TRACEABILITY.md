@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.7.0 → tests
+# Traceability: SPEC 0.9.4 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -140,3 +140,21 @@ it was written together with the code, by the same agent (in the cloud build): l
 (B.5), existing run folders (H.6), unheard and interrupted judges (C.1), failed requests and
 answers without a cost (D, H.6), what the gates cannot check (J), other HTTP errors, empty
 answers and an unreadable model list (E), a judge's worst case (F), the key (N.1, pitfall 15).
+
+## Added in Phase 3c
+
+Written from SPEC 0.9.0, shown failing, then committed with the code that makes them pass.
+
+| SPEC | Tests |
+|---|---|
+| Criterion 16, N.6: no account ID in any saved file or message | `tests/test_account_id.py` |
+| Criterion 14, E, F: when the backup steps in, when it never does, the 21 requests, unlisted and paid models | `tests/test_backup_models.py` |
+| C.1, C.2, D, H.6: the model that really answered, requests outside the budget, an older database | `tests/test_backup_models.py` |
+| G, pitfall 21: hidden reasoning off, and recorded | `tests/test_backup_models.py` |
+| Criteria 13 and 18, H.1, H.4.1, H.5, pitfalls 13, 23 and 24: public mode, 21 free requests, one trial at a time, no key | `tests/test_public_site.py` |
+| Criterion 15, H.4.1, H.5, pitfall 22: past cases after a restart, the temporary notice, `run.zip`, `/health` | `tests/test_public_site.py` |
+| Criteria 12 and 16, H.4, H.5: the policy on every page, the server-error page, no key or account ID in a page or log | `tests/test_public_site.py` |
+| E: 180 seconds for the whole request, whatever the provider sends meanwhile | `tests/test_backup_models.py` |
+| H.4.1: other sites, one check at a time, remembered refusals, a case that cannot start | `tests/test_public_site.py` |
+| Criterion 17, H.7, N.1: the address, the port, one process, and `render.yaml` | `tests/test_hosting.py` |
+| Criterion 15, H.6, N.5.1: the database rebuilt from the run folders, unreadable folders skipped | `tests/test_rebuild.py` |

@@ -1,5 +1,6 @@
 """The case file sent to every agent (SPEC Appendices A.1 and N.3)."""
 
+import hashlib
 from collections.abc import Mapping
 from typing import Any
 
@@ -48,3 +49,8 @@ def render_case_file(charge_sheet: Mapping[str, Any]) -> str:
         CITATION_CONVENTION,
     ]
     return "\n\n".join(parts) + "\n"
+
+
+def case_file_hash(case_file: str) -> str:
+    """The SHA-256 that identifies a case file in every record of a run (A.1)."""
+    return hashlib.sha256(case_file.encode("utf-8")).hexdigest()

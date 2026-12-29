@@ -186,6 +186,9 @@ class FakeOpenRouter:
         self.key_error_status: int | None = None  # e.g. 401: GET /key answers this error
         self.clock: FakeClock | None = None  # when set, each request records its time
         self.generation_fails = False
+        self.account_id: str | None = None  # when set, replies hold it as "user_id" (N.6)
+        # model asked -> model named in the reply; None: the reply names no model (C.2)
+        self.named_models: dict[str, str | None] = {}
         self.yield_steps = 0  # > 0: each chat call yields to the event loop this often
         self.requests: list[Recorded] = []
         self.unidentified: list[Recorded] = []
@@ -263,6 +266,9 @@ class FakeOpenRouter:
             response = self._generation(rec.query.get("id", ""))
         else:
             response = _error(404, f"fake OpenRouter: no route {request.method} {rec.path}")
+        if self.account_id is not None:
+            body = {**json.loads(response.content), "user_id": self.account_id}
+            response = httpx.Response(response.status_code, json=body)
         rec.status = response.status_code
         return response
 
@@ -362,6 +368,10 @@ class FakeOpenRouter:
             "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
             "usage": usage,
         }
+        if model in self.named_models:
+            body["model"] = self.named_models[model]
+            if body["model"] is None:
+                del body["model"]
         return httpx.Response(200, json=body)
 
     def _models(self) -> httpx.Response:

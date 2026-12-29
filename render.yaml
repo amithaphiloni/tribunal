@@ -1,0 +1,22 @@
+# How Render runs the public website (SPEC Appendix H.7). It costs nothing.
+# There is no key in this file: Render asks the human for it (sync: false).
+services:
+  - type: web
+    name: tribunal
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    # Only the human merges into main, so each publication is the human's decision.
+    autoDeployTrigger: commit
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: uv run --frozen --no-dev tribunal serve
+    healthCheckPath: /health
+    envVars:
+      - key: OPENROUTER_API_KEY
+        sync: false
+      # The versions that the tests ran with.
+      - key: PYTHON_VERSION
+        value: "3.14.7"
+      - key: UV_VERSION
+        value: "0.12.5"
