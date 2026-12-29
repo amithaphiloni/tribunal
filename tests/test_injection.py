@@ -317,3 +317,11 @@ def test_the_case_page_shows_no_verdict_for_a_judge_that_obeyed(tmp_path: Path) 
     assert page.ruling_order == ["A", "B", "C"]
     assert "JUSTIFIED" not in page.text_of_ruling("A") + page.bench_text("A")
     assert "No valid ruling" in page.bench_text("A")
+
+
+def test_no_agent_is_offered_a_tool(tmp_path: Path) -> None:
+    # docs/SECURITY.md: an agent that obeys an attack can only return text.
+    fake = FakeOpenRouter()
+    run_with_fake(tmp_path, fake)
+    for request in fake.chat_requests():
+        assert set(request.json) == {"model", "messages", "temperature", "max_tokens"}
