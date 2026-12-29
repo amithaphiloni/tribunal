@@ -35,6 +35,7 @@ FORBIDDEN = re.compile(
     re.IGNORECASE,
 )
 MARKED = re.compile(r"<!--\s*agent:([a-z_]+)\s*-->.*?<!--\s*/agent:\1\s*-->", re.DOTALL)
+QUOTE_MARK = re.compile(r"^[ \t]*>[ \t]?", re.MULTILINE)  # how a request quotes a text (A.3)
 PREDICTION = re.compile(r"\b(would|will|might)\b", re.IGNORECASE)
 RULING_HEADINGS = [f"### {JUDGE_TITLES[judge]}" for judge in JUDGES]
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens")
@@ -132,7 +133,7 @@ def _isolation(run: _Run) -> Iterator[str]:
         for role in group:
             for path in sorted(raw.glob(f"{role}.*.request.json")):
                 body = json.loads(path.read_text(encoding="utf-8"))
-                sent = _collapse("\n\n".join(m["content"] for m in body["messages"]))
+                sent = _plain_words("\n\n".join(m["content"] for m in body["messages"]))
                 for other in group:
                     if other != role and any(p in sent for p in written[other]):
                         yield f"{path.name} contains text written by {other}"
@@ -147,8 +148,13 @@ def _paragraphs_written(run: _Run, role: str) -> set[str]:
             texts.append(content.get("content") or "")
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             continue  # an error response holds no answer
-    paragraphs = (_collapse(p) for text in texts for p in re.split(r"\n\s*\n", text))
+    paragraphs = (_plain_words(p) for text in texts for p in re.split(r"\n\s*\n", text))
     return {p for p in paragraphs if count_words(p) >= MIN_PARAGRAPH_WORDS}
+
+
+def _plain_words(text: str) -> str:
+    """The words without line breaks and quotation marks, so that quoting hides nothing."""
+    return _collapse(QUOTE_MARK.sub("", text))
 
 
 def _collapse(text: str) -> str:
