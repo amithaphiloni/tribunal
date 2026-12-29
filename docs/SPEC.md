@@ -841,7 +841,7 @@ Details of J:
 - G4 also checks what was sent, so that nothing can be added or left out afterwards. Every attempt in
   `budget.json` has its saved request and response. Each request has exactly the messages of Appendix A,
   plus the two of a repair from the second attempt on. Its message 1 has the hash `case_file_sha256`.
-  For a judge, message 2 holds the four accepted arguments. A repair ends with the request of
+  For a judge, message 2 holds the four accepted arguments and is the same for all judges. A repair ends with the request of
   Appendix E.
 - G4 reads quoted text (A.3) without the `>` at the start of its lines, so that quoting cannot hide
   another agent's text.
@@ -851,7 +851,8 @@ Details of J:
   - the hash of that copy differs from the hash in `run.json`, so the copy or the run was changed;
   - `budget.json` or `protocol.md` names another version than `run.json`, or `run.json` names the prompt
     file of another role;
-  - a saved request did not send the body of that version as its role prompt;
+  - a saved request did not send the body of that version as its role prompt, or gave another task
+    (message 4) than the other requests to agents of the same kind;
   - the current prompt file has no kept copy of its own version, or differs from it in any byte. So a
     text that was changed without a new version number is caught, whatever version the run used.
 - G9 covers every string value in `charge_sheet.yaml` except the values of `id` keys (`F1`,
