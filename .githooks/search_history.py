@@ -70,10 +70,7 @@ def read_objects(shas: list[str]) -> Iterator[tuple[str, str]]:
         end = data.index(b"\n", start)
         _, kind, size = data[start:end].decode().split()
         body = data[end + 1 : end + 1 + int(size)]
-        # Twice: without its zero bytes a UTF-16 file reads like any other; with spaces in
-        # their place, the word before a zero byte does not hide the start of a secret.
-        both = body.replace(b"\0", b"") + b"\n" + body.replace(b"\0", b" ")
-        yield kind, (both if b"\0" in body else body).decode("utf-8", "replace")
+        yield kind, body.decode("utf-8", "replace")
         start = end + 1 + int(size) + 1
 
 

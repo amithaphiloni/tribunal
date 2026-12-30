@@ -25,6 +25,8 @@ PATTERNS = {
     "filled OPENROUTER_API_KEY": r"OPENROUTER_API_KEY\s*=\s*['\"]?[A-Za-z0-9_-]{8,}",
 }
 
+ESCAPED = re.compile(r"\\[nrtbf]|\\u[0-9a-fA-F]{4}|%[0-9a-fA-F]{2}")
+
 
 def git(*args: str) -> str:
     result = subprocess.run(["git", *args], capture_output=True, check=True)
@@ -37,8 +39,15 @@ def is_secrets_file(path: str) -> bool:
 
 
 def secrets_in(text: str) -> list[str]:
-    """The kinds of secret that this text seems to hold."""
-    return [label for label, pattern in PATTERNS.items() if re.search(pattern, text)]
+    """The kinds of secret that this text seems to hold.
+
+    It is read in four ways, because a neighbour can hide where a secret starts: as it is;
+    without zero bytes, so that a UTF-16 file reads like any other; with a space for each
+    zero byte; and with a space for each escaped sign, such as the \\n of a JSON file.
+    """
+    ways = {text, text.replace("\0", ""), text.replace("\0", " "), ESCAPED.sub(" ", text)}
+    return [label for label, pattern in PATTERNS.items()
+            if any(re.search(pattern, way) for way in ways)]
 
 
 def has_full_history() -> bool:
@@ -53,7 +62,7 @@ def main() -> int:
             problems.append(f"{path!a}: secrets file must never be committed")
 
     current, in_header = "?", True
-    for line in git("diff", "--cached", "-U0", "--no-color").split("\n"):
+    for line in git("diff", "--cached", "-U0", "--no-color", "--text").split("\n"):
         if line.startswith("diff --git "):
             in_header = True
         elif line.startswith("@@"):

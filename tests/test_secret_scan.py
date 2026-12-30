@@ -140,7 +140,9 @@ def test_the_list_of_made_up_secrets_covers_every_pattern(monkeypatch: pytest.Mo
 def test_every_kind_of_secret_beside_a_zero_byte_is_found(repo: Path) -> None:
     # Dumps and databases hold such text: the word before must not hide the start of the secret.
     for n, secret in enumerate(SECRETS.values()):
-        commit(repo, f"dump{n}.bin", f"name\0{secret}\0next\0")
+        (repo / f"dump{n}.bin").write_text(f"name\0{secret}\0next\0", "utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "Dumps")
     done = scan(repo)
     assert done.returncode == 1
     for n, label in enumerate(SECRETS):
@@ -269,3 +271,26 @@ def test_kept_versions_cannot_be_checked_without_the_full_history(
     done = scan(tmp_path / "shallow", "check_released.py")
     assert done.returncode == 1
     assert "full history" in done.stderr
+
+
+# --------------------------------------------------------------------- the reviewer's second round
+
+
+@pytest.mark.parametrize("before", ["\\n", "\\\\t", "\\u000a", "%3D"], ids=repr)
+def test_every_kind_of_secret_after_an_escaped_sign_is_found(repo: Path, before: str) -> None:
+    # Saved replies are JSON, where a line break is written as a backslash and an n.
+    for n, secret in enumerate(SECRETS.values()):
+        (repo / f"reply{n}.json").write_text(f'{{"content": "id:{before}{secret}"}}', "utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "Replies")
+    done = scan(repo)
+    for n, label in enumerate(SECRETS):
+        assert re.search(rf"reply{n}\.json \(\w+\): looks like a {re.escape(label)}\n", done.stderr)
+
+
+@pytest.mark.parametrize("data", [FAKE_KEY.encode("utf-16"), f"x\0{FAKE_KEY}\0".encode()],
+                         ids=["utf-16", "zero bytes"])
+def test_the_check_before_a_commit_reads_files_with_zero_bytes(repo: Path, data: bytes) -> None:
+    (repo / "notes.txt").write_bytes(data)
+    git(repo, "add", "notes.txt")
+    assert scan(repo, "check_secrets.py").returncode == 1
