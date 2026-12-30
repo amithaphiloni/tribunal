@@ -877,3 +877,107 @@ SPEC Appendix L, 0.10.0 to 0.10.2, and two new answers in Appendix K.
 1. Read and merge the pull request. Render then publishes it.
 2. The minimum of 5 words for a reason was chosen by the agent. The shortest real one has 24.
 3. One real trial after the merge would show how the models answer to the new messages.
+
+## 2026-12-30: Phase 6, first step: one trial with prompts 1.1.0 (twelfth turn of the spiral)
+
+*Status: the trial is done and committed. The choice of models is a suggestion; the config is unchanged.*
+
+### Intent
+See how a real model handles the new messages and prompts, and prepare the choice of a model per role.
+
+### Spec
+No change.
+
+### Context
+The human merged pull request 7 at 05:10 UTC (`9e1f1f4`), and accepted the minimum of 5 words and the
+library check that can block a merge. The human asked for one real trial, once only.
+
+### Plan
+Check the publication, run one trial, check it, compare it with the two earlier ones, suggest models.
+
+### Execution
+- **Published:** the checks passed on `main`, and Render reported success for `9e1f1f4` at 05:11:25 UTC.
+  At 05:11:44 UTC `/`, `/health` and both case pages answered 200 to `GET` and `HEAD`. The pages do not
+  show their version, so Render's report on GitHub is the proof of which version is live.
+- **The trial:** `uv run tribunal run`, started once, at 05:11:28 UTC → `runs/2026-12-30T05-11-28Z`,
+  complete in 20 seconds. 7 requests, 7 valid answers.
+
+### Verification (commands and results)
+- `uv run tribunal check runs/2026-12-30T05-11-28Z --db data/tribunal.db` → **G1 to G9 pass**.
+- No key, token or account ID in its 25 files: searched with the patterns of the commit check, and for
+  `user_`, `sk-or`, `Bearer` and `Authorization`.
+- `uv run pytest -q` → **845 passed** with the new trial in place; ruff and mypy pass.
+
+**The three complete trials.** All answers came from Nemotron 3.5 Super VL.
+
+| | 28 December | 29 December | 30 December |
+|---|---|---|---|
+| Prompts | 1.0.0 | 1.0.0 | **1.1.0** |
+| Judge A | NOT JUSTIFIED | NOT JUSTIFIED | NOT JUSTIFIED |
+| Judge B | JUSTIFIED | JUSTIFIED | JUSTIFIED |
+| Judge C | JUSTIFIED | JUSTIFIED | **NOT JUSTIFIED** |
+| Repairs needed | 0 | 0 | 0 |
+| Tokens sent | 25,549 | 25,333 | 27,430 |
+| Tokens answered | 3,400 | 3,227 | 3,056 |
+| Tokens in total | 28,949 | 28,560 | 30,486 |
+| Cost (USD) | 0 | 0 | 0 |
+| Points and reasons | 21 | 22 | 22 |
+| of these, with `Guess:` | 4 | 4 | **0** |
+| of these, maybe a prediction without it (note of G8) | 7 | 6 | 7 |
+| Words of Judge A / B / C that also stand in an argument, in runs of 8 or more | 10 / 13 / 4 % | 23 / 19 / 22 % | 17 / **43** / 19 % |
+
+- **Predictions are not marked better. They were marked less.** `Guess:` appeared only in Doubt sections,
+  where it is not needed. Read by hand, 4 of the 7 points in the note hold a real prediction, such as
+  "showing she would keep killing civilians and prisoners". The others quote her speech or say that
+  nobody could know. Version 1.1.0 did not change the rule about guesses.
+- **Judge C ruled differently.** This time it says that Jon had realistic alternatives; before, it said
+  that he had none.
+- **Judge B took whole sentences from Jon's argument.** Its second reason is nearly his second point.
+- **The new messages cost about 2,000 more tokens** per trial: the marks and the new rule.
+
+**One trial proves little.** The prompts and the form of the messages changed together, and a model
+answers differently each time. So nobody can say from this whether version 1.1.0 changed Judge C's
+verdict or the missing `Guess:`. The trial shows that the new messages work with this model. It does not
+show how a model reacts to an attack, because the official case holds none.
+
+### Suggestion: a model for each role (not yet decided)
+OpenRouter's public list, read on 30 December: 491 models, 15 of them free.
+
+| Role | First model | Backup |
+|---|---|---|
+| Jon Snow (defense) | Nemotron 3.5 Super VL | Particle-1 |
+| Tyrion (defense) | Particle-1 | Nemotron 3.5 Super VL |
+| Daenerys (prosecution) | Nemotron 3.5 Super VL | Particle-1 |
+| Grey Worm (prosecution) | Particle-1 | Nemotron 3.5 Super VL |
+| Judge A | Nemotron 3.5 Super VL | Particle-1 |
+| Judge B | Particle-1 | Nemotron 3.5 Super VL |
+| Judge C | Nemotron 3.5 Super VL | Particle-1 |
+
+The IDs are `nvidia/nemotron-3.5-super-vl:free` (Nvidia) and `particle-ai/particle-1:free` (Particle AI).
+- Each side gets one advocate of each model, so neither side has the better one.
+- Judge B gets the other model, because it repeated the most sentences of an advocate on its own model.
+  Whether another model repeats less is not known.
+- If Particle-1 fails, every role is back on the model that gave 21 valid answers out of 21.
+
+**What it costs:** Particle-1 has never answered a request here, and it is described as a model for
+programming. If Judge B then rules differently, nobody can tell whether the model or the principle did it.
+
+**The other free models, and why not:**
+
+| Model | Reason |
+|---|---|
+| Intellect-4, GLM 5.3, Flint 1.1, LFM 3 1.7B | hidden reasoning cannot be switched off and would use up the 1,500 tokens (pitfall 21) |
+| Gemma 4 31B and 26B | Gemma 4 31B refused 24 of 24 requests here; the 26B comes from the same provider |
+| Nemotron 3 Ultra | reachable only about 40 % of the last day |
+| Nemotron 3.5 Lightning, Nemotron 3 Nano Omni | much smaller (3 of 30 billion parameters active, against 12 of 120), and from Nvidia too, so no second provider |
+| Toolcall | writes no text |
+| `openrouter/free` | picks a model by chance; the config must name the model |
+| `~recursive/flint-latest`, `~z-ai/glm-latest` | other names for two models above, and they can change without notice |
+
+### Audit trail: spec changes and why
+None.
+
+### Open for the human
+1. Accept or change the table of models. Only then the config changes.
+2. Should the prompts ask more strictly for `Guess:`? That would be version 1.2.0.
+3. `docs/FRAMING.md`, assumption A6, still counts 14 valid answers in two trials. It is now 21 in three.
