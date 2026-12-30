@@ -792,3 +792,88 @@ another setting, and it was not asked for.
 Shortly before, at 13:25:34 UTC, the old version still answered 405 to `HEAD`. The trial of 29 December
 was marked "temporary" until this restart. It came back from its committed folder without that mark, so
 a restart keeps committed trials, now seen on the live site.
+
+## 2026-12-29 and 30: Phase 5, security review (eleventh turn of the spiral)
+
+*Status: built and checked; waiting for the human's review of the pull request.*
+
+### Intent
+Review the security of the Tribunal for modules 16 and 17 of the course, and close the gaps: text that
+could pass as an instruction, prompts that change without a trace, and checks that ran only on one
+computer.
+
+### Spec
+**0.10.0 before the code,** then 0.10.1 and 0.10.2 before the repairs of what the reviewer found
+(Appendix L). SPEC Part 4 no longer says that the human switches on the rule for `main`: the human
+decided it and the agent did it.
+
+### Context
+The human's six steps; SPEC Part 5 and Appendices A, B, J and M; the website's form; the two committed
+runs. The slides of modules 16 and 17 were not on the computer, so the human's description was followed.
+
+### Plan
+SPEC first, then tests that fail on the old code, then the code. Old prompt versions are kept before the
+new ones are released. A fresh reviewer at the end.
+
+**A stop on the way:** version 1.1.0 of the prompts made three existing tests fail, because "1.0.0" was
+typed into them. The agent stopped, showed why, and the human approved the change and asked for four
+more rules in G7.
+
+### Execution
+| Commit | What |
+|---|---|
+| `24033eb` | the outdated sentence in SPEC Part 4 |
+| `87edccc` | SPEC 0.10.0 |
+| `a9e3fdf` | the case text and the arguments are marked as data |
+| `6903a79`, `1b52137` | every released prompt version is kept, and G7 checks a run against its own |
+| `b31f8a1` | prompts 1.1.0, with the three approved test changes |
+| `64484ad` | the attack from the review, with a judge that obeys |
+| `cf95251` | GitHub searches the history, checks the libraries and checks the committed runs |
+| `2d662c8` | `docs/SECURITY.md` |
+| `4218bcb` to `66157f0` | repairs after the reviewer's first round |
+| `ff0b530` to `930b6b0` | repairs after its second round |
+| `93ae74f` | two tests that the deliberate breaks showed to be missing |
+
+### Verification (commands and results)
+- `uv run pytest -q` → **845 passed** (652 before). `uv run ruff check .` → All checks passed.
+  `uv run mypy src` → no issues in 15 source files.
+- `uv run tribunal check` on both committed runs: **G1 to G9 pass**. They were made with prompts 1.0.0.
+- `python .githooks/search_history.py` → no secret in the Git history. `uv audit --frozen` → no known
+  vulnerabilities in 38 packages. The same command failed, as it should, on a library with 12 known ones.
+- **Only the three approved tests were changed.** One other existing test failed for a while, because a
+  new check stood in the wrong gate. The check was moved and the test stayed as it was.
+- **Broken on purpose,** in throwaway copies: 26 breaks of the new rules. Three were not caught at first,
+  all in the gates: the rule worked, but no test protected it. Three tests were added, and all 26 are
+  caught now.
+- **A rule not fully kept:** `38f97db` and `1954169` each hold a few tests whose code came one commit
+  later, so those tests fail there. Their messages say so. The next commits are complete.
+
+**What the fresh reviewer found.** It had not seen the work, had its own copy, and used the fake model.
+
+| Round | Worst findings | Now |
+|---|---|---|
+| 1 | A ruling whose reasons were only `1. [F1]` was recorded as a verdict | A reason needs 5 words besides its citations |
+| 1 | A prompt and its kept copy, changed together, passed every check | GitHub asks the Git history: a kept copy may never change |
+| 1 | An order added to a saved request, or a request that was removed, passed every gate | G4 compares each saved request with what the program sends |
+| 1 | The search missed secrets beside a zero byte, in file names and in folders with an accent | Found, and never shown |
+| 1 | G4 reported a judge that quoted an advocate. This was a new fault of this phase | Quoting what every judge reads is no leak |
+| 2 | A verdict changed in one file passed every gate. This gap was older than this phase | Accepted answers, saved replies and the protocol are compared |
+| 2 | G4 rejected an honest run in which an advocate quoted somebody. This was a new fault of the first repair | The message is rebuilt and compared exactly |
+| 2 | Secrets behind an escaped line break in a JSON file were missed | Found |
+
+It also proved several sentences wrong in SECURITY.md and the SPEC. They were corrected. All other faults
+that it reproduced are fixed too. The repairs of the second round were not given to the reviewer again.
+
+**Not yet verified**
+- No real model has read the new messages and prompts 1.1.0. That needs a real run, which only the human
+  starts.
+- How often a real model obeys a hidden instruction. SECURITY.md says that this risk is bounded, not solved.
+- The backup model has still never answered a real request.
+
+### Audit trail: spec changes and why
+SPEC Appendix L, 0.10.0 to 0.10.2, and two new answers in Appendix K.
+
+### Open for the human
+1. Read and merge the pull request. Render then publishes it.
+2. The minimum of 5 words for a reason was chosen by the agent. The shortest real one has 24.
+3. One real trial after the merge would show how the models answer to the new messages.
