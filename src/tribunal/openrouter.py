@@ -281,7 +281,7 @@ class OpenRouter:
         else:
             self.cost += usage.cost
         named = data.get("model")
-        return ChatAnswer(_content(data), model, named if isinstance(named, str) else None,
+        return ChatAnswer(answer_text(data), model, named if isinstance(named, str) else None,
                           generation_id, usage, latency_ms)
 
     async def _usage_from_generation(self, generation_id: str) -> Usage | None:
@@ -418,7 +418,7 @@ def _usage_from_chat(usage: Any) -> Usage | None:
         return None
 
 
-def _content(data: Any) -> str:
+def answer_text(data: Any) -> str:
     """The text of the answer; empty when it is null, missing or only in `reasoning`."""
     try:
         content = data["choices"][0]["message"]["content"]

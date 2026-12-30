@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -202,13 +202,8 @@ class _Case:
         return messages
 
     def _arguments(self) -> str:
-        """Message 2: the four arguments, each marked as data under its own title (A.3)."""
-        parts = [ARGUMENTS_NOTICE]
-        for role in ARGUMENT_ORDER:
-            prompt, output = self.prompts[role], self.record.roles[role].output
-            parts.append(f"### Argument of {prompt.name} ({prompt.side})")
-            parts.append(data_block(f"ARGUMENT OF {prompt.name}", quoted(str(output))))
-        return "\n\n".join(parts)
+        return arguments_message((self.prompts[role], str(self.record.roles[role].output))
+                                 for role in ARGUMENT_ORDER)
 
     def _prompt_chars(self) -> dict[str, int]:
         return {
@@ -301,6 +296,22 @@ class _AttemptJournal:
 
     def refused(self, model: str, error: str, latency_ms: int) -> None:
         self.case.store_outside_budget(self.role, self.number, model, error, latency_ms)
+
+
+def argument_title(prompt: Prompt) -> str:
+    return f"### Argument of {prompt.name} ({prompt.side})"
+
+
+def arguments_message(arguments: Iterable[tuple[Prompt, str]]) -> str:
+    """Message 2: the four arguments, each marked as data under its own title (A.3).
+
+    G4 rebuilds this message for finished runs. If its form changes, keep the old one there.
+    """
+    parts = [ARGUMENTS_NOTICE]
+    for prompt, output in arguments:
+        parts += [argument_title(prompt),
+                  data_block(f"ARGUMENT OF {prompt.name}", quoted(output))]
+    return "\n\n".join(parts)
 
 
 def _repair(answer: str, violations: list[str]) -> list[Message]:

@@ -98,6 +98,11 @@ def render_markdown(record: RunRecord) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def bench_cell(text: str) -> str:
+    """A section on one line, as it stands in a cell of the Bench."""
+    return " ".join(text.split()).replace("|", "\\|")
+
+
 def _bench_table(record: RunRecord) -> str:
     rows = ["| | A | B | C |", "|---|---|---|---|"]
     for heading in BENCH_ROWS:
@@ -105,8 +110,7 @@ def _bench_table(record: RunRecord) -> str:
         for judge in JUDGES:
             text = _section(record, judge, heading)
             if text is not None:
-                cell = " ".join(text.split()).replace("|", "\\|")
-                cells.append(quote(judge, cell, inline=True))
+                cells.append(quote(judge, bench_cell(text), inline=True))
             else:
                 cells.append("No valid ruling" if heading == "Verdict" else "—")
         rows.append(f"| {heading} | {' | '.join(cells)} |")

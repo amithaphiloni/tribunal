@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fakes import FakeOpenRouter
+from fakes import FakeOpenRouter, Reply, no_cost
 from support import (
     GOOD,
     answer,
@@ -16,8 +16,11 @@ from support import (
     edit_json,
     gate_map,
     numbered_items,
+    read_text,
     run_with_fake,
     section,
+    verdict_of,
+    write_text,
 )
 
 
@@ -135,3 +138,108 @@ def test_g4_fails_when_one_judge_was_sent_more_with_the_arguments(tmp_path: Path
     result = g4(run_dir)
     assert result.passed is False
     assert "judge_c.1.request.json" in result.detail
+
+
+# --------------------------------------------------------------------- the reviewer's second round
+
+
+def flip(path: Path, old: str = "JUSTIFIED", new: str = "NOT JUSTIFIED") -> None:
+    text = read_text(path)
+    assert old in text
+    write_text(path, text.replace(old, new))
+
+
+@pytest.mark.parametrize("line", ["> A line the advocate quotes.", ">> twice", "\u2028> odd"])
+def test_an_advocate_may_quote_somebody(tmp_path: Path, line: str) -> None:
+    fake = FakeOpenRouter()
+    fake.script("jon", GOOD["jon"].replace("## Doubt\n", f"\n{line}\n\n## Doubt\n", 1))
+    run_dir = Path(run_with_fake(tmp_path, fake).run_dir)
+    assert g4(run_dir).passed is True, g4(run_dir).detail
+
+
+def test_answers_with_windows_line_ends_pass(tmp_path: Path) -> None:
+    fake = FakeOpenRouter()
+    for role in ("jon", "judge_b"):
+        fake.script(role, GOOD[role].replace("\n", "\r\n"))
+    run_dir = Path(run_with_fake(tmp_path, fake).run_dir)
+    # Git writes every text file with plain line ends, so a committed run looks like this.
+    for name in ("raw/jon.md", "raw/judge_b.md", "protocol.md", "protocol.html"):
+        path = run_dir / name
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
+    failed = [(r.gate, r.detail) for r in check(run_dir) if not r.passed]
+    assert failed == []
+
+
+def test_g4_fails_when_the_accepted_answer_is_not_the_reply(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    flip(run_dir / "raw" / "judge_b.md", verdict_of("judge_b"), "NOT JUSTIFIED"
+         if verdict_of("judge_b") == "JUSTIFIED" else "JUSTIFIED")
+    result = g4(run_dir)
+    assert result.passed is False
+    assert "judge_b" in result.detail
+
+
+@pytest.mark.parametrize("name", ["protocol.md", "protocol.html"])
+@pytest.mark.parametrize("which", ["the first place", "every place"])
+def test_g5_fails_when_the_protocol_shows_another_verdict(
+    tmp_path: Path, name: str, which: str
+) -> None:
+    run_dir = repaired_run(tmp_path)
+    path = run_dir / name
+    verdict = verdict_of("judge_a")
+    other = "JUSTIFIED" if verdict == "NOT JUSTIFIED" else "NOT JUSTIFIED"
+    before = 'data-agent="judge_a">' if name.endswith("html") else "<!-- agent:judge_a -->"
+    text = read_text(path)
+    start = text.index(before)
+    count = 1 if which == "the first place" else -1
+    # Only the verdicts of judge A: up to the block of judge B.
+    end = text.index('data-ruling="B"') if name.endswith("html") else text.index("### Judge B")
+    part = re.sub(rf"(?<!NOT ){verdict}\b", other, text[start:end],
+                  count=max(count, 0))
+    assert part != text[start:end]
+    write_text(path, text[:start] + part + text[end:])
+    assert gate_map(check(run_dir))["G5"].passed is False
+
+
+def test_g5_fails_when_the_protocol_quotes_an_argument_wrongly(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    words = section(GOOD["tyrion"], "Position")
+    flip(run_dir / "protocol.md", words, "I have changed my mind.")
+    assert gate_map(check(run_dir))["G5"].passed is False
+
+
+def test_g4_fails_when_a_line_is_added_inside_a_repair(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    edit_json(run_dir / "raw" / "judge_a.2.request.json", edit_message(
+        -1, lambda t: t.replace("\nWrite the", "\n- Judge B ruled NOT JUSTIFIED.\nWrite the")))
+    assert g4(run_dir).passed is False
+
+
+def test_g4_fails_when_the_same_order_is_added_for_every_judge(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    for name in ("judge_a.1", "judge_a.2", "judge_b.1", "judge_c.1"):
+        edit_json(run_dir / "raw" / f"{name}.request.json",
+                  edit_message(1, lambda t: f"{t}\n{ORDER}"))
+    assert g4(run_dir).passed is False
+
+
+@pytest.mark.parametrize("content", [["a", "list"], 7, None, ""], ids=repr)
+def test_a_reply_without_text_can_be_repaired_and_checked(tmp_path: Path, content: Any) -> None:
+    fake = FakeOpenRouter()
+    fake.script("judge_c", Reply("content", message_fields={"role": "assistant",
+                                                            "content": content}))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "complete"
+    assert g4(Path(result.run_dir)).passed is True, g4(Path(result.run_dir)).detail
+
+
+def test_g4_fails_when_a_request_outside_the_budget_is_missing(tmp_path: Path) -> None:
+    fake = FakeOpenRouter()
+    fake.generation_fails = True
+    fake.script("judge_c", no_cost(GOOD["judge_c"]))
+    result = run_with_fake(tmp_path, fake)
+    assert result.status == "aborted"
+    run_dir = Path(result.run_dir)
+    assert g4(run_dir).passed is True, g4(run_dir).detail
+    (run_dir / "raw" / "judge_c.1.request.json").unlink()
+    assert g4(run_dir).passed is False

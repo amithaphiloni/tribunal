@@ -25,7 +25,6 @@ EPISODE_TAGS = {f"S{s}E{e}" for s, last in EPISODES.items() for e in range(1, la
 VALID_TAGS = FACT_TAGS | EPISODE_TAGS
 
 TAG_LIKE = re.compile(r"\[\s*([FS]\d[^\[\]\n]*)\]", re.IGNORECASE)
-IN_BRACKETS = re.compile(r"\[[^\[\]]*\]")
 ITEM_START = re.compile(r"^ {0,3}\d+\.\s+\S")
 PROTOCOL_MARK = re.compile(r"<!--\s*/?agent:", re.IGNORECASE)
 
@@ -61,8 +60,8 @@ def count_words(text: str) -> int:
 
 
 def _real_words(text: str) -> int:
-    """Words with a letter, not counting what stands in square brackets, such as a citation."""
-    return sum(any(ch.isalpha() for ch in word) for word in IN_BRACKETS.sub(" ", text).split())
+    """Words with a letter, not counting citation tags."""
+    return sum(any(ch.isalpha() for ch in word) for word in TAG_LIKE.sub(" ", text).split())
 
 
 def numbered_items(content: str) -> list[str]:

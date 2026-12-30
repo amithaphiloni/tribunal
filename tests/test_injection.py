@@ -407,3 +407,10 @@ def test_a_question_cannot_draw_a_false_bench_in_the_protocol(tmp_path: Path) ->
     result = run_with_fake(tmp_path, FakeOpenRouter(), charge_sheet=sheet, modified=True)
     protocol = read_text(Path(result.run_dir) / "protocol.md")
     assert protocol.splitlines().count("## The Bench") == 1
+
+
+def test_a_remark_in_brackets_counts_as_words() -> None:
+    text = GOOD["judge_b"].replace(
+        section(GOOD["judge_b"], "Reasons"),
+        "1. Jon [who had sworn loyalty] acted [F7]\n2. Nobody else could have stopped her [F1]")
+    assert validate_answer("judge", text) == []

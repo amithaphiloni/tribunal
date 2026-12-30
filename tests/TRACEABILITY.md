@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.10.1 → tests
+# Traceability: SPEC 0.10.2 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -176,6 +176,6 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | Criterion 21, J, M: kept prompt versions, and every rule of G7 about them; the committed runs pass every gate | `tests/test_prompt_versions.py` |
 | Part 4: the search for secrets in the whole Git history; no kept prompt version ever changes | `tests/test_secret_scan.py` |
 | B.5: words in every section, point and reason; A.3, C.1: no value forges a line | `tests/test_injection.py` |
-| J: G4 and G7 check every saved request in full; quoting an advocate is no leak | `tests/test_sent_requests.py` |
+| J: G4 and G7 check every saved request in full; quoting an advocate is no leak; G4 compares the accepted answers with the saved replies, and G5 compares the protocol with them | `tests/test_sent_requests.py` |
 | Part 4: the security checks run in the job that blocks a merge | `tests/test_ci.py` |
 | docs/SECURITY.md names only tests that exist | `tests/test_security_doc.py` |
