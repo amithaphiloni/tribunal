@@ -26,3 +26,8 @@ def kind_of(role: str) -> Kind:
 def prompt_file(role: str) -> str:
     """The role's prompt file, relative to the repo root, with forward slashes."""
     return f"prompts/{kind_of(role)}s/{role}.md"
+
+
+def released_file(role: str, version: str) -> str:
+    """The kept copy of a released version of the role's prompt (SPEC Appendix M)."""
+    return f"prompts/released/{role}/{version}.md"

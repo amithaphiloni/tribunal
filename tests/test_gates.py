@@ -24,6 +24,7 @@ from support import (
     db_query,
     edit_json,
     gate_map,
+    prompt_version,
     read_text,
     replace_in_outputs,
     replace_in_raw_answer,
@@ -387,8 +388,8 @@ def test_g7_catches_a_version_or_hash_that_does_not_match_the_prompts(
     else:
         path = run_dir / "protocol.md"
         md = read_text(path)
-        assert "1.0.0" in md
-        write_text(path, md.replace("1.0.0", "9.9.9"))
+        assert prompt_version("judge_a") in md
+        write_text(path, md.replace(prompt_version("judge_a"), "9.9.9"))
     assert_fails(check(run_dir), "G7")
 
 
@@ -396,7 +397,9 @@ def test_g7_catches_a_prompt_file_changed_after_the_run(tmp_path: Path) -> None:
     run_dir = good_run(tmp_path)
     repo = copy_repo(tmp_path / "repo")
     prompt = repo / "prompts" / "judges" / "judge_b.md"
-    write_text(prompt, read_text(prompt).replace("version: 1.0.0", "version: 1.0.1", 1))
+    old = f"version: {prompt_version('judge_b')}"
+    assert old in read_text(prompt)
+    write_text(prompt, read_text(prompt).replace(old, "version: 9.9.9", 1))
     assert_fails(check(run_dir, repo_root=repo), "G7")
 
 

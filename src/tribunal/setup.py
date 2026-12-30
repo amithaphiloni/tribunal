@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from tribunal.casefile import render_case_file
 from tribunal.errors import SetupError
-from tribunal.roles import ROLES, Kind, prompt_file
+from tribunal.roles import ROLES, Kind, prompt_file, released_file
 from tribunal.validate import HEADINGS
 
 REQUIRED_CASE_FIELDS = {
@@ -25,6 +25,7 @@ REQUIRED_CASE_FIELDS = {
     "question": "the question",
 }
 FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n(.*)\Z", re.DOTALL)
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 CHANGELOG = re.compile(r"^## Changelog[ \t]*$", re.MULTILINE)
 
 
@@ -139,7 +140,21 @@ def split_prompt(text: str) -> tuple[dict[str, Any], str]:
 
 
 def load_prompt(repo_root: Path, role: str) -> Prompt:
-    file = prompt_file(role)
+    """The role's current prompt: the only one that is ever sent to a model."""
+    return _read_prompt(repo_root, role, prompt_file(role))
+
+
+def load_released_prompt(repo_root: Path, role: str, version: str) -> Prompt:
+    """The kept copy of a released version, to check a run against (Appendix M, G7)."""
+    if not VERSION.fullmatch(version):
+        raise SetupError(f"{version!r} is not a version of a prompt")
+    prompt = _read_prompt(repo_root, role, released_file(role, version))
+    if prompt.version != version:
+        raise SetupError(f"The kept copy {prompt.file} says that it is version {prompt.version}")
+    return prompt
+
+
+def _read_prompt(repo_root: Path, role: str, file: str) -> Prompt:
     try:
         data = (repo_root / file).read_bytes()
         front, body = split_prompt(data.decode("utf-8"))

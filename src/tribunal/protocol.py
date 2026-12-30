@@ -10,6 +10,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markdown_it import MarkdownIt
 from markupsafe import Markup
 
+from tribunal.casefile import one_line
 from tribunal.record import RunRecord, plain_decimal
 from tribunal.roles import ADVOCATES, ARGUMENT_ORDER, JUDGE_LETTERS, JUDGE_TITLES, JUDGES, ROLES
 from tribunal.validate import parse_answer
@@ -55,7 +56,7 @@ def backup_note(record: RunRecord) -> str:
 def render_markdown(record: RunRecord) -> str:
     parts = [
         f"# Protocol of case {record.case_id}",
-        f"**Question:** {record.question}",
+        f"**Question:** {one_line(record.question)}",
         "\n".join([
             f"- **Run:** {record.run_id}",
             f"- **Status:** {record.status}",
@@ -97,6 +98,11 @@ def render_markdown(record: RunRecord) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def bench_cell(text: str) -> str:
+    """A section on one line, as it stands in a cell of the Bench."""
+    return " ".join(text.split()).replace("|", "\\|")
+
+
 def _bench_table(record: RunRecord) -> str:
     rows = ["| | A | B | C |", "|---|---|---|---|"]
     for heading in BENCH_ROWS:
@@ -104,8 +110,7 @@ def _bench_table(record: RunRecord) -> str:
         for judge in JUDGES:
             text = _section(record, judge, heading)
             if text is not None:
-                one_line = " ".join(text.split()).replace("|", "\\|")
-                cells.append(quote(judge, one_line, inline=True))
+                cells.append(quote(judge, bench_cell(text), inline=True))
             else:
                 cells.append("No valid ruling" if heading == "Verdict" else "—")
         rows.append(f"| {heading} | {' | '.join(cells)} |")

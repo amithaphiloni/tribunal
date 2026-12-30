@@ -15,9 +15,29 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from tribunal.casefile import case_file_hash
+from tribunal.core import (
+    EMPTY_ANSWER,
+    REPAIR_END,
+    REPAIR_START,
+    argument_title,
+    arguments_message,
+)
 from tribunal.errors import SetupError
-from tribunal.roles import ADVOCATES, JUDGE_TITLES, JUDGES, ROLES, Kind, kind_of
-from tribunal.setup import load_prompt, read_yaml
+from tribunal.openrouter import answer_text
+from tribunal.protocol import BENCH_ROWS, bench_cell
+from tribunal.roles import (
+    ADVOCATES,
+    ARGUMENT_ORDER,
+    JUDGE_LETTERS,
+    JUDGE_TITLES,
+    JUDGES,
+    ROLES,
+    Kind,
+    kind_of,
+    prompt_file,
+)
+from tribunal.setup import Prompt, load_prompt, load_released_prompt, read_yaml
 from tribunal.validate import (
     Answer,
     citation_violations,
@@ -34,7 +54,8 @@ FORBIDDEN = re.compile(
     r"\b(majority|tally|average|consensus|overall|final\s+verdict|the\s+tribunal\s+finds)\b",
     re.IGNORECASE,
 )
-MARKED = re.compile(r"<!--\s*agent:([a-z_]+)\s*-->.*?<!--\s*/agent:\1\s*-->", re.DOTALL)
+MARKED = re.compile(r"<!--\s*agent:([a-z_]+)\s*-->(.*?)<!--\s*/agent:\1\s*-->", re.DOTALL)
+QUOTE_MARK = re.compile(r"^[ \t]*>[ \t]?", re.MULTILINE)  # how a request quotes a text (A.3)
 PREDICTION = re.compile(r"\b(would|will|might)\b", re.IGNORECASE)
 RULING_HEADINGS = [f"### {JUDGE_TITLES[judge]}" for judge in JUDGES]
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens")
@@ -122,20 +143,127 @@ def _guess_note(run: _Run) -> str:
 
 def _isolation(run: _Run) -> Iterator[str]:
     raw = run.run_dir / "raw"
+    yield from _missing_files(run)
+    yield from _unexpected_messages(run)
+    yield from _other_answers(run)
     if not any(raw.glob("*.request.json")):
         yield "there are no saved requests to check"
     for role in ROLES:
         if run.output(role) is not None and not any(raw.glob(f"{role}.*.request.json")):
             yield f"{role} has an answer but no saved request"
-    for group in (ADVOCATES, JUDGES):
-        written = {role: _paragraphs_written(run, role) for role in group}
+    # What every agent of a group reads anyway: quoting it leaks nothing.
+    case_file = _plain_words(_case_file(run))
+    arguments = [_plain_words(run.output(role) or "") for role in ADVOCATES]
+    for group, common in ((ADVOCATES, [case_file]), (JUDGES, [case_file, *arguments])):
+        written = {role: {p for p in _paragraphs_written(run, role)
+                          if not any(p in text for text in common)} for role in group}
         for role in group:
             for path in sorted(raw.glob(f"{role}.*.request.json")):
                 body = json.loads(path.read_text(encoding="utf-8"))
-                sent = _collapse("\n\n".join(m["content"] for m in body["messages"]))
+                sent = _plain_words("\n\n".join(m["content"] for m in body["messages"]))
                 for other in group:
                     if other != role and any(p in sent for p in written[other]):
                         yield f"{path.name} contains text written by {other}"
+
+
+def _requests(run: _Run, role: str) -> Iterator[tuple[Path, int, list[dict[str, str]]]]:
+    """Each saved request of this role: its file, its attempt and its messages."""
+    for path in sorted((run.run_dir / "raw").glob(f"{role}.*.request.json")):
+        messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+        yield path, int(path.name.split(".")[1]), messages
+
+
+def _case_file(run: _Run) -> str:
+    """The case file that this run recorded by its hash; empty if no request holds it."""
+    recorded = run.json("run.json")["case_file_sha256"]
+    return next((messages[0]["content"] for role in ROLES
+                 for _, _, messages in _requests(run, role)
+                 if messages and case_file_hash(messages[0]["content"]) == recorded), "")
+
+
+def _missing_files(run: _Run) -> Iterator[str]:
+    for agent in run.json("budget.json")["agents"]:
+        for attempt in agent["attempts"]:
+            for part in ("request", "response"):
+                name = f"{agent['role']}.{attempt['attempt']}.{part}.json"
+                if not (run.run_dir / "raw" / name).is_file():
+                    yield f"{name} is missing"
+    for request in run.json("run.json").get("requests_outside_budget", []):  # may have no reply
+        name = f"{request['role']}.{request['attempt']}.request.json"
+        if not (run.run_dir / "raw" / name).is_file():
+            yield f"{name} is missing"
+
+
+def _unexpected_messages(run: _Run) -> Iterator[str]:
+    """What differs from the messages of Appendix A and, after an invalid answer, Appendix E."""
+    recorded = run.json("run.json")["case_file_sha256"]
+    arguments = _expected_arguments(run)
+    for role in ROLES:
+        kind = kind_of(role)
+        first = ["system", "user", "system", "user"] if kind == "judge" else [
+            "system", "system", "user"]
+        for path, attempt, messages in _requests(run, role):
+            repair = ["assistant", "user"] if attempt > 1 else []
+            if [m["role"] for m in messages] != [*first, *repair]:
+                yield f"{path.name} does not hold exactly the expected messages"
+                continue
+            texts = [m["content"] for m in messages]
+            if case_file_hash(texts[0]) != recorded:
+                yield f"{path.name} does not hold the case file of this run"
+            if kind == "judge":
+                if _line_ends(texts[1]) not in arguments:
+                    yield f"{path.name} does not hold exactly the four accepted arguments"
+            if repair:
+                before = _reply(run, role, attempt - 1)
+                if texts[-2] != (before if before.strip() else EMPTY_ANSWER):
+                    yield f"{path.name} does not repeat the answer before it"
+                if _violations_sent(texts[-1]) != _violations_recorded(run, role, attempt - 1):
+                    yield f"{path.name} does not name exactly the recorded violations"
+
+
+def _expected_arguments(run: _Run) -> tuple[str, ...]:
+    """Message 2 as the program makes it (A.3), and as it did before SPEC 0.10.0."""
+    recorded = run.json("run.json")["roles"]
+    heard = [(load_released_prompt(run.repo_root, role, recorded[role]["prompt_version"]),
+              (run.output(role) or "").strip()) for role in ARGUMENT_ORDER]
+    before = "\n\n".join(f"{argument_title(prompt)}\n\n{output}" for prompt, output in heard)
+    return arguments_message(heard), before
+
+
+def _reply(run: _Run, role: str, attempt: int) -> str:
+    """The text that the model answered, read as the program reads it."""
+    return answer_text(json.loads(run.text(f"raw/{role}.{attempt}.response.json")))
+
+
+def _violations_sent(repair: str) -> str | None:
+    """The violations in the message that asks for a repair; None if it has another form."""
+    lines = repair.split("\n")
+    if (lines[0], lines[-1]) != (REPAIR_START, REPAIR_END) or not all(
+        line.startswith("- ") for line in lines[1:-1]
+    ):
+        return None
+    return _collapse("; ".join(line[2:] for line in lines[1:-1]))
+
+
+def _violations_recorded(run: _Run, role: str, attempt: int) -> str:
+    agent = next(a for a in run.json("budget.json")["agents"] if a["role"] == role)
+    return _collapse(next(a["error"] for a in agent["attempts"] if a["attempt"] == attempt))
+
+
+def _other_answers(run: _Run) -> Iterator[str]:
+    """The accepted answers that are not the reply to the role's valid attempt."""
+    for agent in run.json("budget.json")["agents"]:
+        role = agent["role"]
+        replies = [_line_ends(_reply(run, role, a["attempt"])).strip()
+                   for a in agent["attempts"] if a["valid"]]
+        output = run.output(role)
+        if replies != ([] if output is None else [output.strip()]):
+            yield f"raw/{role}.md is not the reply that was accepted"
+
+
+def _line_ends(text: str) -> str:
+    """With plain line ends: Git writes every text file so, but not the inside of JSON."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _paragraphs_written(run: _Run, role: str) -> set[str]:
@@ -143,12 +271,16 @@ def _paragraphs_written(run: _Run, role: str) -> set[str]:
     texts = [run.output(role) or ""]
     for path in (run.run_dir / "raw").glob(f"{role}.*.response.json"):
         try:
-            content = json.loads(path.read_text(encoding="utf-8"))["choices"][0]["message"]
-            texts.append(content.get("content") or "")
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            continue  # an error response holds no answer
-    paragraphs = (_collapse(p) for text in texts for p in re.split(r"\n\s*\n", text))
+            texts.append(answer_text(json.loads(path.read_text(encoding="utf-8"))))
+        except ValueError:
+            continue  # this reply is not JSON, so it holds no answer
+    paragraphs = (_plain_words(p) for text in texts for p in re.split(r"\n\s*\n", text))
     return {p for p in paragraphs if count_words(p) >= MIN_PARAGRAPH_WORDS}
+
+
+def _plain_words(text: str) -> str:
+    """The words without line breaks and quotation marks, so that quoting hides nothing."""
+    return _collapse(QUOTE_MARK.sub("", text))
 
 
 def _collapse(text: str) -> str:
@@ -160,6 +292,7 @@ def _collapse(text: str) -> str:
 
 def _no_merge(run: _Run) -> Iterator[str]:
     aborted = run.json("run.json")["status"] == "aborted"
+    yield from _misquoted(run, aborted)
     own = MARKED.sub("", run.text("protocol.md"))
     yield from _forbidden("protocol.md", own)
     headings = [line.strip() for line in own.splitlines() if line.startswith("### Judge ")]
@@ -171,6 +304,29 @@ def _no_merge(run: _Run) -> Iterator[str]:
     yield from _forbidden("protocol.html", " ".join(page.own_text))
     if page.rulings != ([] if aborted else ["A", "B", "C"]):
         yield f"protocol.html must hold exactly the rulings A, B, C; found {page.rulings or 'none'}"
+    for judge, letter in JUDGE_LETTERS.items():
+        output = None if aborted else run.output(judge)
+        verdict = "" if output is None else str(parse_answer(output).section("Verdict"))
+        if _collapse(" ".join(page.first_bench_cell.get(letter, []))) != verdict:
+            yield f"protocol.html shows another verdict of {judge} in the Bench"
+        ruling = _collapse(" ".join(page.ruling_text.get(letter, [])))
+        if not ruling.startswith(f"Verdict {verdict} Main principle " if verdict else ""):
+            yield f"protocol.html shows another verdict of {judge} in the ruling"
+
+
+def _misquoted(run: _Run, aborted: bool) -> Iterator[str]:
+    """The roles whose words in protocol.md are not those of their accepted answer (C.1)."""
+    quoted: dict[str, list[str]] = {role: [] for role in ROLES}
+    for role, text in MARKED.findall(run.text("protocol.md")):
+        quoted.setdefault(role, []).append(text.strip())
+    for role, texts in quoted.items():
+        output = run.output(role)
+        expected = [] if output is None or (aborted and role in JUDGES) else [output.strip()]
+        if expected and role in JUDGES:
+            answer = parse_answer(expected[0])
+            expected = [*(bench_cell(answer.section(row) or "") for row in BENCH_ROWS), *expected]
+        if texts != expected:
+            yield f"protocol.md does not quote {role} exactly"
 
 
 def _forbidden(name: str, text: str) -> Iterator[str]:
@@ -179,7 +335,8 @@ def _forbidden(name: str, text: str) -> Iterator[str]:
 
 
 class _Page(HTMLParser):
-    """Reads a page by its marks: rulings, and the text outside every data-agent element."""
+    """Reads a page by its marks: the rulings, the first Bench cell and the ruling of each judge,
+    and the text outside every data-agent element."""
 
     VOID = frozenset("area base br col embed hr img input link meta source track wbr".split())
 
@@ -187,14 +344,26 @@ class _Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.rulings: list[str] = []
         self.own_text: list[str] = []
-        self._open: list[tuple[str, bool]] = []  # (tag, its text is not the page's own)
+        self.first_bench_cell: dict[str, list[str]] = {}
+        self.ruling_text: dict[str, list[str]] = {}
+        # (tag, its text is not the page's own, where the text of an agent goes)
+        self._open: list[tuple[str, bool, list[str] | None]] = []
+        self._ruling = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         names = dict(attrs)
         if "data-ruling" in names:
-            self.rulings.append(names["data-ruling"] or "")
+            self._ruling = names["data-ruling"] or ""
+            self.rulings.append(self._ruling)
+        words: list[str] | None = None
+        if "data-agent" in names and names["data-agent"] in JUDGES:
+            if (letter := names.get("data-bench")) is None:
+                words = self.ruling_text.setdefault(self._ruling, [])
+            elif letter not in self.first_bench_cell:
+                words = self.first_bench_cell[letter] = []
         if tag not in self.VOID:
-            self._open.append((tag, "data-agent" in names or tag in ("style", "script")))
+            skipped = "data-agent" in names or tag in ("style", "script")
+            self._open.append((tag, skipped, words))
 
     def handle_endtag(self, tag: str) -> None:
         for i in range(len(self._open) - 1, -1, -1):
@@ -203,8 +372,11 @@ class _Page(HTMLParser):
                 return
 
     def handle_data(self, data: str) -> None:
-        if not any(skipped for _, skipped in self._open):
+        if not any(skipped for _, skipped, _ in self._open):
             self.own_text.append(data)
+        for _, _, words in self._open:
+            if words is not None:
+                words.append(data)
 
 
 # ---- G6: budget
@@ -272,17 +444,58 @@ def _versions(run: _Run) -> Iterator[str]:
     recorded = run.json("run.json")["roles"]
     budget = {a["role"]: a for a in run.json("budget.json")["agents"]}
     table = _protocol_table(run.text("protocol.md"))
+    yield from _different_tasks(run)
     for role in ROLES:
-        prompt = load_prompt(run.repo_root, role)
-        if recorded[role]["prompt_sha256"] != prompt.sha256:
-            yield f"{role}: the prompt file has changed since the run"
-        for name, version in (
-            ("run.json", recorded[role]["prompt_version"]),
-            ("budget.json", budget[role]["prompt_version"]),
-            ("protocol.md", table.get(role)),
-        ):
-            if version != prompt.version:
-                yield f"{role}: {name} says version {version}, the prompt file {prompt.version}"
+        yield from _unreleased(run.repo_root, role)
+        version = recorded[role]["prompt_version"]
+        if recorded[role]["prompt_file"] != prompt_file(role):
+            yield f"{role}: run.json names the prompt file {recorded[role]['prompt_file']}"
+        for name, named in (("budget.json", budget[role]["prompt_version"]),
+                            ("protocol.md", table.get(role))):
+            if named != version:
+                yield f"{role}: {name} says version {named}, run.json says {version}"
+        try:
+            used = load_released_prompt(run.repo_root, role, version)
+        except SetupError as e:
+            yield f"{role}: {e}"
+            continue
+        if recorded[role]["prompt_sha256"] != used.sha256:
+            yield f"{role}: version {version} is not the text that the run recorded"
+        yield from _other_prompt_sent(run, role, used)
+
+
+def _unreleased(repo_root: Path, role: str) -> Iterator[str]:
+    """Whether the current prompt file is the kept copy of its own version, byte for byte."""
+    current = load_prompt(repo_root, role)
+    try:
+        released = load_released_prompt(repo_root, role, current.version)
+    except SetupError as e:
+        yield f"{role}: the current prompt is not released: {e}"
+        return
+    if current.sha256 != released.sha256:
+        yield (f"{role}: the current prompt file differs from the kept copy of its version "
+               f"{current.version}")
+
+
+def _other_prompt_sent(run: _Run, role: str, used: Prompt) -> Iterator[str]:
+    """The saved requests that did not send this prompt as the role prompt, the last system
+    message (Appendix A)."""
+    for path, _, messages in _requests(run, role):
+        sent = [m["content"] for m in messages if m["role"] == "system"]
+        if not sent or sent[-1] != used.body:
+            yield f"{path.name} did not send version {used.version} of the prompt of {role}"
+
+
+def _different_tasks(run: _Run) -> Iterator[str]:
+    """The task, the message after the role prompt, is the same for all agents of a kind."""
+    seen: dict[Kind, tuple[str, str]] = {}
+    for role in ROLES:
+        for path, _, messages in _requests(run, role):
+            prompts = [n for n, m in enumerate(messages) if m["role"] == "system"]
+            task = messages[prompts[-1] + 1]["content"]
+            name, text = seen.setdefault(kind_of(role), (path.name, task))
+            if task != text:
+                yield f"{path.name} and {name} were not given the same task"
 
 
 def _protocol_table(protocol: str) -> dict[str, str]:

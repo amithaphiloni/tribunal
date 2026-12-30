@@ -49,6 +49,8 @@ The repo is graded as evidence of disciplined agent direction, not only as an ap
 - `docs/case_pack.md`: its pandoc conversion (lists renumbered only). Never edit.
 - `specs/charge_sheet.yaml`, `specs/output_formats.yaml`: the pack in machine-readable form, verbatim.
 - `docs/SPEC.md`: the design (five parts plus appendices). It is the primary work product.
+- `docs/SECURITY.md`: what is protected, from whom, each defence with its test, the remaining risk.
+  A change to an entry point or a defence updates it in the same commit.
 - `docs/FRAMING.md`: purpose, stakeholders, definition of done, out of scope, assumptions.
 
 ## Repo map
@@ -56,12 +58,16 @@ The repo is graded as evidence of disciplined agent direction, not only as an ap
 CLAUDE.md                 this file
 .claude/settings.json     hooks: guard.py (PreToolUse), stop_checks.py (Stop)
 .claude/rules/prompts.md  loads when prompts/** is touched: version bumps
-.githooks/                pre-commit secret check (enable: git config core.hooksPath .githooks)
-.github/                  PR template = Merge-Readiness Pack; workflows/checks.yml: CI, fake LLM, no secrets
-docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, WORKLOG.md, screenshots/
+.githooks/                pre-commit secret check (enable: git config core.hooksPath .githooks);
+                          search_history.py: the same search in the whole Git history;
+                          check_released.py: no kept prompt version ever changes
+.github/                  PR template = Merge-Readiness Pack; workflows/checks.yml: CI, fake LLM, no secrets;
+                          tests, history search, `uv audit`, gates on every committed run
+docs/                     pack, case_pack.md, FRAMING.md, SPEC.md, SECURITY.md, WORKLOG.md, screenshots/
 specs/                    charge_sheet.yaml, output_formats.yaml
 config/tribunal.yaml      model per role, params, cost cap; the only place for model IDs
 prompts/                  advocates/*.md, judges/*.md: front matter, body, changelog (SPEC App. M)
+  released/<role>/        every released version, byte for byte; never changed (gate G7)
 render.yaml               how Render hosts the public site; the key is never in it
 pyproject.toml  uv.lock   Python project (uv): libraries, ruff, mypy, pytest settings
 src/tribunal/             the code; public names = SPEC App. N
