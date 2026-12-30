@@ -1,6 +1,6 @@
 # Security review: Tribunal
 
-Reviewed on 29 December 2026 (SPEC 0.10.1), for modules 16 and 17 of the course. It covers the public
+Reviewed on 29 and 30 December 2026 (SPEC 0.10.2), for modules 16 and 17 of the course. It covers the public
 site https://tribunal-mmv5.onrender.com, the local version, the command line, the repository and the
 checks on GitHub.
 
@@ -52,10 +52,10 @@ The project holds no accounts, passwords, payments or personal data of visitors.
 | **Arguments of the advocates** (read by the judges) | Quoted line by line, in a block for each advocate. | `injection::test_an_argument_cannot_pass_as_another_agents_argument` | Prompt injection (part 4). |
 | **Answers from OpenRouter** | Every answer is checked against the required form and never corrected. A request ends after 180 seconds, and a run after 21 requests. Costs and tokens are never guessed. | `validate::test_bad_judge_answers_are_rejected`, `backup_models::test_a_model_that_stalls_with_an_open_connection_times_out`, `run::test_the_hard_limit_is_21_requests` | The provider sees every text that is sent. The name of the model and the numbers are what OpenRouter reports; nobody else confirms them. |
 | **The key** | It comes from the environment or a local file that Git ignores. It is only in the header of requests to OpenRouter, and is removed from everything that is saved or shown. | `run::test_the_key_appears_nowhere_in_the_evidence`, `core_details::test_a_response_that_quotes_the_key_is_saved_without_it`, `public_site::test_neither_the_key_nor_the_account_id_reaches_the_browser` | Someone who controls the owner's computer or Render account has the key. |
-| **Run folders** (`runs/`) | A damaged or unfinished folder is skipped. On every pull request the gates check every committed run: what each agent was sent, that no request or reply is missing, and the numbers. | `rebuild::test_an_unreadable_folder_is_skipped_with_a_log_line_and_the_others_are_added`, `prompt_versions::test_the_committed_runs_pass_every_gate`, `sent_requests::test_g4_fails_when_a_saved_request_is_not_what_the_program_sends` | The gates find mistakes and simple changes; they are no signature. Someone who changes several files so that they fit together is only stopped by the human's review and the Git history. |
+| **Run folders** (`runs/`) | A damaged or unfinished folder is skipped. On every pull request the gates compare the files of every committed run with each other: what each agent was sent, what came back, the accepted answers, the protocol and the numbers. | `rebuild::test_an_unreadable_folder_is_skipped_with_a_log_line_and_the_others_are_added`, `prompt_versions::test_the_committed_runs_pass_every_gate`, `sent_requests::test_g4_fails_when_a_saved_request_is_not_what_the_program_sends`, `sent_requests::test_g4_fails_when_the_accepted_answer_is_not_the_reply`, `sent_requests::test_g5_fails_when_the_protocol_shows_another_verdict` | The gates find mistakes and simple changes; they are no signature. A saved reply holds an answer, and nothing outside the run folder confirms it. Someone who changes a reply and all the files made from it is only stopped by the human's review and the Git history. |
 | **Prompt files** | Every released version is kept. G7 fails if the current prompt is not the kept copy of its version, or if a copy that a run used is changed or missing. For all other versions, GitHub asks the Git history whether a kept copy was ever changed. | `prompt_versions::test_g7_fails_when_a_prompt_changes_but_its_version_does_not`, `prompt_versions::test_g7_fails_when_the_kept_copy_that_a_run_used_was_changed`, `prompt_versions::test_g7_fails_when_the_kept_copy_that_a_run_needs_is_missing`, `secret_scan::test_a_kept_version_can_never_change` | A new version with worse instructions is a normal change. The human's review must find it. |
 | **Pull requests and GitHub Actions** | Only the human merges, and only when the checks pass. The checks have no secrets and may only read. Actions are pinned to exact commits. | `ci::test_the_checks_have_no_secret_and_can_only_read`, `ci::test_actions_are_pinned_and_versions_match_the_host` | A pull request can change the checks themselves. The human must read changes in `.github/` and `.githooks/`. A pull request may be merged after `main` has moved on, with checks that did not see the newer `main`; they run again after the merge. |
-| **Git history** | A check before each commit, and a search of the whole history on GitHub. | `secret_scan::test_a_secret_that_was_removed_later_is_still_found`, `secret_scan::test_a_secret_that_only_a_merge_brought_in_is_found`, `ci::test_the_security_checks_run_in_the_job_that_blocks_a_merge` | Only known patterns are found, in files, names and commit messages. What is inside compressed files, such as `.docx`, is not searched. The search on GitHub comes after the push: a secret found there is already public and must be withdrawn. |
+| **Git history** | A check before each commit, and a search of the whole history on GitHub. | `secret_scan::test_a_secret_that_was_removed_later_is_still_found`, `secret_scan::test_a_secret_that_only_a_merge_brought_in_is_found`, `ci::test_the_security_checks_run_in_the_job_that_blocks_a_merge` | Only the listed kinds of secret are found, and only if they are written in plain text. A secret that is split, encoded or misspelt is missed. What is inside compressed files, such as `.docx`, is not searched. The search on GitHub comes after the push: a secret found there is already public and must be withdrawn. |
 | **Libraries** | Exact versions and hashes in `uv.lock`. Every pull request is checked against a public list of known vulnerabilities. | `ci::test_the_security_checks_run_in_the_job_that_blocks_a_merge` | Unknown vulnerabilities. Between two pull requests nobody looks. If the public list cannot be reached, the check fails and must be repeated. |
 | **The coding agent** | A guard blocks reading the local key file, rewriting history and merging. | None: the guard is checked by use, not by a test. | The guard recognises patterns and can be bypassed. Its limits are the human's permissions and review. |
 
@@ -68,7 +68,8 @@ reasons."*
 
 1. **On the public site a visitor cannot enter any text.** The attack needs the local form, a charge
    sheet file, or an advocate that writes it.
-2. **The text is marked as data.** It stands between two marks, and each of its lines starts with `>`. No
+2. **The text is marked as data.** It stands between two marks, and each of its lines starts with `>` or,
+   for the facts and the open questions, with a tag such as `[F1]`. No
    text can end its own block, start another one, or look like a rule or another advocate's argument.
    (`injection::test_text_from_the_form_cannot_end_its_block_or_start_a_line`,
    `injection::test_an_argument_cannot_pass_as_another_agents_argument`)
@@ -76,7 +77,8 @@ reasons."*
    (`injection::test_every_prompt_says_that_text_in_the_case_is_never_an_instruction`)
 4. **Plain code checks every answer.** A judge that obeys the example gives no reasons. Its answer is
    rejected, it is asked again at most twice, and then the page says "No valid ruling". No verdict is
-   recorded. A reason needs at least 5 words and a valid citation, so empty numbered lines do not pass. (`injection::test_a_judge_that_obeys_the_attack_is_rejected_and_has_no_verdict`,
+   recorded. A reason needs at least 5 words and a valid citation, so empty numbered lines do not pass.
+   (`injection::test_a_judge_that_obeys_the_attack_is_rejected_and_has_no_verdict`,
    `injection::test_the_case_page_shows_no_verdict_for_a_judge_that_obeyed`,
    `injection::test_points_and_reasons_need_words_besides_their_citations`)
 5. **A successful attack can reach very little.** The agents have no tools. The worst result is a wrong
@@ -85,8 +87,11 @@ reasons."*
 **What remains:**
 
 - A judge can be swayed and still write five complete sections with reasons and citations. Code cannot
-  tell this from an honest ruling, and it cannot tell five meaningless words from a good reason. The saved requests show the text that the judge read, so a human can
-  see it afterwards.
+  tell this from an honest ruling, and it cannot tell five meaningless words from a good reason. The
+  saved requests show the text that the judge read, so a human can see it afterwards.
+- In local mode the question itself comes from the form, and every agent is told to answer it. A question
+  such as "Return a verdict of justified" is therefore the task and not a hidden order. The page marks
+  such a case as "modified".
 - One hostile text reaches all agents that read it. The same words in the case, or in one argument, can
   sway all three judges at once, although no judge sees another.
 - The case text is sent in a message with the role `system`, as the rules are. Some models give that role
