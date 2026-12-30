@@ -243,3 +243,22 @@ def test_g4_fails_when_a_request_outside_the_budget_is_missing(tmp_path: Path) -
     assert g4(run_dir).passed is True, g4(run_dir).detail
     (run_dir / "raw" / "judge_c.1.request.json").unlink()
     assert g4(run_dir).passed is False
+
+
+def test_g5_fails_when_only_the_ruling_on_the_page_shows_another_verdict(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    path = run_dir / "protocol.html"
+    verdict = verdict_of("judge_a")
+    other = "JUSTIFIED" if verdict == "NOT JUSTIFIED" else "NOT JUSTIFIED"
+    bench, ruling = read_text(path).split('data-ruling="A"')
+    changed = re.sub(rf"(?<!NOT ){verdict}\b", other, ruling, count=1)
+    assert changed != ruling
+    write_text(path, f'{bench}data-ruling="A"{changed}')
+    assert gate_map(check(run_dir))["G5"].passed is False
+
+
+def test_g4_fails_when_a_repair_repeats_another_answer(tmp_path: Path) -> None:
+    run_dir = repaired_run(tmp_path)
+    edit_json(run_dir / "raw" / "judge_a.2.request.json",
+              edit_message(-2, lambda t: f"{t} {ORDER}"))
+    assert g4(run_dir).passed is False
