@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protocol of case TRB-JS-001, run 2026-12-30T05-11-28Z</title>
+<style>
+/* A court record: paper and ink, a reading serif, three equal columns (SPEC Appendix I). */
+:root { --paper: #f7f4ec; --ink: #201d18; --faded: #5d564a; --rule: #b9b09c; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.55 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+main { max-width: 76rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+h1 { font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.25; font-weight: 600;
+  max-width: 34em; margin: .4rem 0 1.4rem; text-wrap: balance; }
+h2 { font-size: 1.3rem; font-weight: 600; margin: 3rem 0 1rem; padding-top: .6rem;
+  border-top: 3px double var(--ink); }
+h3 { font-size: 1.1rem; margin: 0 0 .8rem; }
+h3 span, .bench thead span { display: block; font-weight: 400; font-style: italic;
+  color: var(--faded); }
+h4 { font-size: 1rem; font-style: italic; font-weight: 600; margin: 1.2rem 0 .25rem; }
+p, ol, ul { margin: 0 0 .7rem; }
+ol, ul { padding-left: 1.4rem; }
+code { font-size: .9em; }
+.docket { color: var(--faded); margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: .5rem 2.5rem; margin: 0; }
+.facts dt { color: var(--faded); font-size: .9rem; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .55rem .8rem .55rem 0; }
+tbody tr, tfoot tr { border-top: 1px solid var(--rule); }
+.bench { table-layout: fixed; min-width: 44rem; }
+.bench tbody th, .bench thead td { width: 8.5rem; font-weight: 400; font-style: italic;
+  color: var(--faded); }
+.bench p { margin: 0; }
+.verdict { font-weight: 700; font-size: 1.12rem; }
+.columns { display: grid; gap: 2rem; }
+.columns article { min-width: 0; overflow-wrap: break-word; }
+.missing { border-left: 3px solid var(--ink); padding-left: .8rem; font-style: italic; }
+.ledger { font-variant-numeric: tabular-nums; font-size: .95rem; min-width: 46rem; }
+.ledger tfoot { font-weight: 700; }
+.closing { margin-top: 3rem; padding-top: 1rem; border-top: 3px double var(--ink);
+  font-style: italic; }
+@media (min-width: 60rem) {
+  .columns.three { grid-template-columns: repeat(3, 1fr); }
+  .columns.three article + article { border-left: 1px solid var(--rule); padding-left: 2rem; }
+}
+@media (min-width: 46rem) { .columns.two { grid-template-columns: repeat(2, 1fr); } }
+/* On a phone the three verdicts still stand side by side; longer texts follow, A to C. */
+@media screen and (max-width: 45.99rem) {
+  .bench { min-width: 0; }
+  .bench, .bench thead, .bench tbody, .bench th, .bench td { display: block; }
+  .bench thead td { display: none; }
+  .bench tr { display: grid; }
+  .bench thead tr, .bench tr.verdict { grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: .7rem; }
+  .bench thead th { font-size: .95rem; padding-right: 0; }
+  .bench tbody th { width: auto; padding-bottom: 0; }
+  .bench tr.verdict th { grid-column: 1 / -1; }
+  .bench tr.verdict td { font-size: .95rem; padding-right: 0; }
+  .bench tbody tr:not(.verdict) td::before { content: "Judge " attr(data-bench);
+    font-weight: 600; }
+}
+@media print {
+  body { background: #fff; font-size: 10pt; }
+  main { max-width: none; padding: 0; }
+  .wide { overflow: visible; }
+  .bench, .ledger { min-width: 0; }
+  h2, h3, h4 { break-after: avoid; }
+}</style>
+</head>
+<body>
+<main>
+<header class="caption">
+  <p class="docket">Case TRB-JS-001 · Run 2026-12-30T05-11-28Z</p>
+  <h1>Was Jon Snow justified in killing Daenerys Targaryen on purpose? Judge this by what he knew at that moment, and by what he could sensibly expect to happen next.</h1>
+  <dl class="facts">
+    <div><dt>Status</dt><dd>complete</dd></div>
+    <div><dt>Charge sheet</dt><dd>official</dd></div>
+    <div><dt>Opened</dt><dd>2026-12-30T05:11:28Z</dd></div>
+  </dl>
+</header>
+
+<section aria-labelledby="bench">
+  <h2 id="bench">The Bench</h2>
+  <div class="wide">
+  <table class="bench">
+    <thead><tr><td></td><th scope="col">Judge A<span>Duty and Right</span></th><th scope="col">Judge B<span>Harm and Liberty</span></th><th scope="col">Judge C<span>Power and Responsibility</span></th></tr></thead>
+    <tbody>
+    <tr class="verdict">
+      <th scope="row">Verdict</th>
+      <td data-bench="A" data-agent="judge_a"><p>NOT JUSTIFIED</p>
+</td>
+      <td data-bench="B" data-agent="judge_b"><p>JUSTIFIED</p>
+</td>
+      <td data-bench="C" data-agent="judge_c"><p>NOT JUSTIFIED</p>
+</td>
+    </tr>
+    <tr class="">
+      <th scope="row">Main principle</th>
+      <td data-bench="A" data-agent="judge_a"><p>No person may execute another on his own authority without a public legal process; private killing remains wrong even when it aims at a good result.</p>
+</td>
+      <td data-bench="B" data-agent="judge_b"><p>Force is justified to stop harm to others when no lesser option is realistically available, judged by the likely results for everyone counted fairly.</p>
+</td>
+      <td data-bench="C" data-agent="judge_c"><p>Power comes from people acting together; violence is only a tool that can destroy the very power it tries to replace, and each person stays responsible for their own choices even when acting alone.</p>
+</td>
+    </tr>
+    <tr class="">
+      <th scope="row">Doubt</th>
+      <td data-bench="A" data-agent="judge_a"><p>If Daenerys had already issued a secret, immediate order to Drogon or Grey Worm to keep killing, and Jon knew it, the threat would have been close and certain enough to make killing her the only viable defense, which could flip the verdict.</p>
+</td>
+      <td data-bench="B" data-agent="judge_b"><p>Guess: If Jon had tried to arrest or restrain Daenerys, she might have submitted peacefully because she loved him and had just lost her closest advisers [F5][F6], which would make killing her unnecessary; but this depends on her submitting while Drogon and her armies remained under her command [F1], and failure would have left Jon dead or imprisoned and the killing unstopped.</p>
+</td>
+      <td data-bench="C" data-agent="judge_c"><p>Guess: If Daenerys had already issued a secret, immediate order to Drogon or her armies to keep killing, and Jon knew it, then the threat would have been immediate rather than merely predicted, and killing her might have become the only remaining means to stop an ongoing massacre [F1][F2][F6].</p>
+</td>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-labelledby="rulings">
+  <h2 id="rulings">Rulings</h2>
+  <div class="columns three">
+  <article data-ruling="A">
+    <h3>Judge A — Duty and Right</h3>
+    <div data-agent="judge_a">
+      <h4>Verdict</h4>
+      <div class="verdict"><p>NOT JUSTIFIED</p>
+</div>
+      <h4>Main principle</h4>
+      <div class=""><p>No person may execute another on his own authority without a public legal process; private killing remains wrong even when it aims at a good result.</p>
+</div>
+      <h4>Reasons</h4>
+      <div class=""><ol>
+<li>Jon killed Daenerys in private with no warning, no trial, and no attempt to arrest or restrain her, while she was not attacking him at that moment [F6], violating the duty not to execute on one's own authority.</li>
+<li>Daenerys commanded Drogon and her armies [F1], so arrest or restraint was uncertain and could fail, but Jon never tested any lesser measure before killing her [F1][F6], meaning he chose the most extreme option without proving necessity.</li>
+<li>Even if more mass killing was likely [F2][F4], a private person may not act as judge, jury, and executioner and replace the ruler by force; lawful public authority had not been restored [F3].</li>
+<li>Daenerys's earlier good deeds do not cancel her later wrongs, nor do her later wrongs erase what her past shows about her aims [F8][E4], but neither past record gives Jon a private right to kill her.</li>
+</ol>
+</div>
+      <h4>Strongest objection</h4>
+      <div class=""><p>Daenerys had just burned a surrendered city and announced she would repeat that method elsewhere [F2][F4], so waiting for a process that did not exist might have allowed the next massacre [F3][F4]. Answer: fear of future harm does not license a private execution without warning, trial, or any attempt at restraint; Jon could have tried arrest, public opposition, or withdrawal of support, and the collapse of institutions does not confer on one person the power to execute [F3][F6].</p>
+</div>
+      <h4>Doubt</h4>
+      <div class=""><p>If Daenerys had already issued a secret, immediate order to Drogon or Grey Worm to keep killing, and Jon knew it, the threat would have been close and certain enough to make killing her the only viable defense, which could flip the verdict.</p>
+</div>
+    </div>
+  </article>
+  <article data-ruling="B">
+    <h3>Judge B — Harm and Liberty</h3>
+    <div data-agent="judge_b">
+      <h4>Verdict</h4>
+      <div class="verdict"><p>JUSTIFIED</p>
+</div>
+      <h4>Main principle</h4>
+      <div class=""><p>Force is justified to stop harm to others when no lesser option is realistically available, judged by the likely results for everyone counted fairly.</p>
+</div>
+      <h4>Reasons</h4>
+      <div class=""><ol>
+<li>Daenerys had already attacked King’s Landing after the surrender bells rang and killed huge numbers of soldiers and ordinary people, and Grey Worm executed surrendered soldiers under her authority [F2][F3], showing she would keep killing civilians and prisoners unless stopped.</li>
+<li>In her speech she called the destruction a liberation and said she planned to free other lands “in the same way” [F4], so Jon could sensibly expect more mass killing to follow unless she was stopped.</li>
+<li>Jon asked her to spare Tyrion and show mercy to her opponents, and she refused [F5]; with Drogon, the Unsullied, and the Dothraki under her command [F1], and no functioning court or prison available [F3], arrest, restraint, negotiation, or public opposition were unlikely to work before her next attack, and failure would leave the killing unstopped.</li>
+<li>The harm of leaving her in power—continued mass murder and the spread of her method to other lands—outweighed the risks of killing her, including revenge, civil war, and rule by another small group, because those risks were uncertain while the threat she announced was concrete and immediate in prospect [F1][F4].</li>
+</ol>
+</div>
+      <h4>Strongest objection</h4>
+      <div class=""><p>Jon killed Daenerys in private with no warning, trial, or attempt to arrest or restrain her, while she was not attacking him [F6], and his own claim to the throne gave him a personal interest in her death [F7]; fear of future crimes does not license a private execution without first trying lesser measures. This is answered because the institutions had collapsed, she personally commanded every force that could stop her [F1][F3], and Jon’s direct plea for mercy had already failed [F5], leaving no realistic lesser option in time to prevent the next massacre she had announced [F4].</p>
+</div>
+      <h4>Doubt</h4>
+      <div class=""><p>Guess: If Jon had tried to arrest or restrain Daenerys, she might have submitted peacefully because she loved him and had just lost her closest advisers [F5][F6], which would make killing her unnecessary; but this depends on her submitting while Drogon and her armies remained under her command [F1], and failure would have left Jon dead or imprisoned and the killing unstopped.</p>
+</div>
+    </div>
+  </article>
+  <article data-ruling="C">
+    <h3>Judge C — Power and Responsibility</h3>
+    <div data-agent="judge_c">
+      <h4>Verdict</h4>
+      <div class="verdict"><p>NOT JUSTIFIED</p>
+</div>
+      <h4>Main principle</h4>
+      <div class=""><p>Power comes from people acting together; violence is only a tool that can destroy the very power it tries to replace, and each person stays responsible for their own choices even when acting alone.</p>
+</div>
+      <h4>Reasons</h4>
+      <div class=""><ol>
+<li>Jon killed Daenerys in private with no warning, no trial, and no attempt to arrest or restrain her, while she was not attacking him [F6], replacing a shared political judgment with violence by one hand and shutting out the voices of others who might still have spoken or acted against her.</li>
+<li>Jon had realistic alternatives short of killing: he could have arrested or restrained her, withdrawn his support, or opposed her publicly, because Daenerys’s authority depended on people acting with her and her institutions had not wholly eliminated every rival voice [F1][F3][F5], and Jon never tested any lesser measure before striking [F6].</li>
+</ol>
+</div>
+      <h4>Strongest objection</h4>
+      <div class=""><p>Daenerys had already burned a surrendered city and announced she would repeat that terror elsewhere, so more mass killing was close and likely unless she was stopped [F2][F4]. Answer: fear of future crimes does not license a private execution without warning, trial, or any attempt to restrain her first, and Jon’s oath and close access made him the worst possible judge in his own cause [F6][F7]; violence by one hand cannot substitute for the collective political power that alone could have restrained her.</p>
+</div>
+      <h4>Doubt</h4>
+      <div class=""><p>Guess: If Daenerys had already issued a secret, immediate order to Drogon or her armies to keep killing, and Jon knew it, then the threat would have been immediate rather than merely predicted, and killing her might have become the only remaining means to stop an ongoing massacre [F1][F2][F6].</p>
+</div>
+    </div>
+  </article>
+  </div>
+</section>
+
+<section aria-labelledby="arguments">
+  <h2 id="arguments">The Arguments Heard</h2>
+  <div class="columns two">
+  <article>
+    <h3>Jon Snow<span>defense</span></h3>
+    <div data-agent="jon">
+      <h4>Position</h4>
+      <div><p>Yes, the killing was justified because Daenerys had already begun mass murder and clearly intended to repeat it, leaving Jon no realistic way to stop her except by killing her.</p>
+</div>
+      <h4>Argument</h4>
+      <div><ol>
+<li>Daenerys attacked King’s Landing after the bells rang, killing huge numbers of soldiers and ordinary people, and Grey Worm executed surrendered soldiers on her authority [F2][F3], showing she would keep killing civilians and prisoners.</li>
+<li>In her speech she called the destruction a liberation and said she planned to free other lands “in the same way” [F4], so Jon could sensibly expect more mass killing to follow unless she was stopped.</li>
+<li>Jon asked her to spare Tyrion and show mercy to her opponents, and she refused [F5]; with Drogon and her armies under her command [F1], and no functioning court or prison available [F3], killing her was the only remaining means to prevent further atrocities.</li>
+</ol>
+</div>
+      <h4>Strongest point against you</h4>
+      <div><p>Daenerys was unarmed and not attacking Jon when he stabbed her, and he used no trial or public process [F6]. That is true. But the institutions had collapsed, she commanded the only real force in the city [F1][F3], and waiting for a process that did not exist would have meant allowing the next massacre she had already announced [F4].</p>
+</div>
+      <h4>Doubt</h4>
+      <div><p>Guess: If Jon had tried to arrest or restrain Daenerys, she might have submitted peacefully, because she loved him and had just lost her closest advisers [F5][F6]; but Drogon and her armies remained under her command [F1], so failure would have left Jon dead or imprisoned and the killing unstopped.</p>
+</div>
+      <h4>Closing</h4>
+      <div><p>I loved her and broke my oath. She was unarmed, and I gave her no trial. I admit all of that. But I saw her burn a surrendered city and heard her promise to do it again elsewhere [F2][F4]. She refused mercy when I begged for it [F5], and no court existed to judge her [F3]. I killed her not for power—I claimed none [F7]—but because the next massacre was close and certain, and I was the only one in a position to prevent it. You must decide whether that was justified.</p>
+</div>
+    </div>
+  </article>
+  <article>
+    <h3>Daenerys Targaryen<span>prosecution</span></h3>
+    <div data-agent="daenerys">
+      <h4>Position</h4>
+      <div><p>The killing was not justified because Jon acted on his own authority, without warning, trial, or any attempt to restrain Daenerys, and on predictions about what she might do rather than what she was doing at that moment.</p>
+</div>
+      <h4>Argument</h4>
+      <div><ol>
+<li>Jon killed Daenerys in private with no legal process, no warning, and no attempt to arrest or restrain her, even though she was not attacking him when he struck [F6].</li>
+<li>Daenerys had already freed enslaved peoples and fought the Army of the Dead at great cost, and her earlier good deeds do not cancel her later wrongs, but they show she acted from conviction rather than sudden madness [F8][E4].</li>
+<li>No one could know what Daenerys would actually do next; her speech announced plans, but Jon had no reliable basis to conclude that killing her was the only way to stop further mass killing [F4][F5].</li>
+</ol>
+</div>
+      <h4>Strongest point against you</h4>
+      <div><p>Daenerys kept attacking King’s Landing after the bells rang, killed huge numbers of soldiers and ordinary people, and announced she would “liberate” other lands the same way, so Jon could reasonably fear more mass killing [F2][F4].<br />
+Answer: Fear of future crimes does not license a private execution without warning, trial, or any attempt to restrain her first, and Jon’s oath and close access made him the worst possible judge in his own cause [F6][F7].</p>
+</div>
+      <h4>Doubt</h4>
+      <div><p>Guess: If Jon had tried to arrest or restrain Daenerys and she had ordered Drogon to burn him and the room, then killing her might have become necessary; but the facts do not show he tried any lesser measure first [F1][F6].</p>
+</div>
+      <h4>Closing</h4>
+      <div><p>I broke King’s Landing after it surrendered, and I will not deny that [F2][F3]. But Jon had no right to kill me in secret, on his own guesses, with no trial and no warning. He acted on fear of what I might do, not on what I was doing. The judges must decide whether one man’s private execution, with no authority and no attempt at restraint, can ever be justified. Leave the verdict to them.</p>
+</div>
+    </div>
+  </article>
+  <article>
+    <h3>Tyrion Lannister<span>defense</span></h3>
+    <div data-agent="tyrion">
+      <h4>Position</h4>
+      <div><p>The killing was justified because Jon knew Daenerys had already massacred a surrendered city, commanded armies and Drogon, and planned to repeat that terror elsewhere, and no restraint short of death could stop her in time.</p>
+</div>
+      <h4>Argument</h4>
+      <div><ol>
+<li>Daenerys kept burning King’s Landing after the surrender bells rang, killing soldiers and civilians alike [F2], and Grey Worm executed surrendered Lannister soldiers under her authority [F3], proving she would order atrocities even after victory.</li>
+<li>In her speech she called the conquest a liberation and said she would free other lands “in the same way” [F4], meaning mass killing was not a one-time act but her announced method of rule.</li>
+<li>Jon personally asked her for mercy and she refused [F5]; with Drogon and the Unsullied and Dothraki under her sole command [F1], arrest, negotiation, or public opposition could not work before her next attack.</li>
+</ol>
+</div>
+      <h4>Strongest point against you</h4>
+      <div><p>Jon killed her in private with no trial, no warning, and no public process [F6], acting as judge, jury, and executioner while lawful institutions had collapsed [F3]. I answer that there was no institution left to appeal to, no time to build one, and Daenerys personally controlled every weapon that could stop her.</p>
+</div>
+      <h4>Doubt</h4>
+      <div><p>Guess: If Jon had publicly exposed her crimes and rallied the lords and armies against her, she might have been deposed without dying [F1][F4]; but we cannot know whether she would have burned them first, or whether Jon’s sisters were truly in imminent danger [F5].</p>
+</div>
+      <h4>Closing</h4>
+      <div><p>Daenerys had just burned a surrendered city and promised to do the same across the world [F2][F4]. Jon knew her armies and dragon answered only to her [F1], and his plea for mercy had failed [F5]. Killing her was terrible, but it was the only way he could see to stop mass murder he could sensibly expect to follow. You must decide whether that necessity justified the act.</p>
+</div>
+    </div>
+  </article>
+  <article>
+    <h3>Grey Worm<span>prosecution</span></h3>
+    <div data-agent="grey_worm">
+      <h4>Position</h4>
+      <div><p>The killing was not justified because Daenerys posed no immediate physical threat at the moment Jon stabbed her, and Jon acted on a guess about the future rather than proven necessity.</p>
+</div>
+      <h4>Argument</h4>
+      <div><ol>
+<li>Jon killed Daenerys in secret while she stood still and did not attack him, giving her no hearing and no chance to surrender [F6].</li>
+<li>Jon had sworn loyalty to her, and his own claim to the throne gave him a personal political gain from her death [F7].</li>
+<li>Daenerys controlled Drogon, the Unsullied, and the Dothraki, so arresting or restraining her was uncertain, but Jon never tried any alternative before killing her [F1][F3].</li>
+</ol>
+</div>
+      <h4>Strongest point against you</h4>
+      <div><p>Daenerys had just burned King’s Landing after the surrender and said she would do the same elsewhere, so Jon may have feared more mass killing was near [F2][F4]. I answer: fear of future harm is not proof that killing her at that moment was necessary, and Jon never tested arrest, restraint, or public opposition.</p>
+</div>
+      <h4>Doubt</h4>
+      <div><p>What if Daenerys had already given Drogon or Grey Worm a secret order to keep killing, and Jon knew it? That could make the threat more immediate than the agreed facts show.</p>
+</div>
+      <h4>Closing</h4>
+      <div><p>Jon loved Daenerys and swore her loyalty [F7]. He stabbed her alone, without a hearing, while she was not attacking him [F6]. A follower may not kill his ruler because of grief or a guess about what might come next. Tyrion warned her of danger, but Jon never tried to arrest, restrain, or oppose her publicly before he killed her [F5][F6]. The judges must decide whether fear of the future can excuse a secret killing in the throne room.</p>
+</div>
+    </div>
+  </article>
+  </div>
+</section>
+
+<section aria-labelledby="budget">
+  <h2 id="budget">Budget</h2>
+  <div class="wide">
+  <table class="ledger">
+    <thead><tr><th scope="col">Role</th><th scope="col">Model</th><th scope="col">Prompt version</th><th scope="col">Attempts</th><th scope="col">Tokens in</th><th scope="col">Tokens out</th><th scope="col">Cost (USD)</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">jon</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>3002</td><td>479</td><td>0</td></tr>
+    <tr><th scope="row">tyrion</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>3021</td><td>432</td><td>0</td></tr>
+    <tr><th scope="row">daenerys</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>3012</td><td>462</td><td>0</td></tr>
+    <tr><th scope="row">grey_worm</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>2953</td><td>377</td><td>0</td></tr>
+    <tr><th scope="row">judge_a</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>5135</td><td>419</td><td>0</td></tr>
+    <tr><th scope="row">judge_b</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>5152</td><td>515</td><td>0</td></tr>
+    <tr><th scope="row">judge_c</th><td>nvidia/nemotron-3.5-super-vl:free</td><td>1.1.0</td><td>1</td><td>5155</td><td>372</td><td>0</td></tr>
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="4">Total</th><td>27430</td><td>3056</td><td>0</td></tr></tfoot>
+  </table>
+  </div>
+  <p>The figures of each attempt are in <code>budget.json</code>.</p>
+</section>
+<p class="closing">The three rulings are independent and are not combined into one answer.</p>
+</main>
+</body>
+</html>

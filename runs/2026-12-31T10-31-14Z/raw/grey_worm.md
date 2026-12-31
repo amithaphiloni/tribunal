@@ -1,0 +1,18 @@
+## Position
+The killing was not justified: Jon stabbed an unarmed ruler who was not attacking him, without trial or warning, on the strength of a guess about what she might do next.
+
+## Argument
+1. Daenerys was not an immediate physical threat when Jon killed her. She met him alone in the throne room, was not attacking him, and had no warning [F6]. I do not deny her responsibility for King's Landing: she kept attacking after the bells rang, and huge numbers of soldiers and ordinary people died [F2]. Grey Worm executed surrendered Lannister soldiers on her authority, and I carried out her last orders [F3]. But that is grounds for accusation and a hearing, not for a secret blade in the dark. Jon loved her and had sworn loyalty to her [F7]; a sworn follower does not become executioner because he is afraid.
+
+2. The case for necessity rests on prediction, not on what Daenerys was doing. Her speech said she planned to free other lands "in the same way" [F4], and Tyrion warned Jon she was a danger, including to his sisters [F5]. Jon asked her for mercy and understood her to refuse [F5]. Guess: from those facts, more killing was likely if she kept her throne. But no army was marching that night, no order had been given, and no date was set. Guess: Jon had time to test other paths first. Arrest or restraint was hard with Drogon and the Unsullied under her command [F1], but he did not try it, did not seek the Unsullied's counsel, and did not put the question to anyone but Tyrion. Failure of an alternative is a cost to weigh; it does not make the first guess a right.
+
+3. No one gave Jon the authority to decide for everyone. He acted alone, with no trial and no warning [F6], while the lawful institutions had collapsed — I grant that. But collapse of institutions is not a grant of power to one man, and Jon's own competing claim to the throne [F7] means his judgment carried a political gain he said he did not want. He could have withdrawn his support or opposed her in public [F7]. Guess: such opposition might have failed, and failure could have cost him his life. That risk does not transfer the right to kill to him. I admit my grief and loyalty bias me; I ask the judges to weigh the facts, not my loss.
+
+## Strongest point against you
+The strongest point is that Daenerys had just burned a surrendered city and announced she would do it again elsewhere, so waiting meant more dead [F2][F4]. I answer: that shows the danger was real, not that it was close enough to make a private stabbing the only course. Jon's own request for mercy was refused [F5], but a refusal is not an attack, and he still had not tried any public or collective step. Punishing her for King's Landing and preventing an attack about to happen are different things; the second was never shown.
+
+## Doubt
+What if Jon had gone to the Unsullied commanders and the lords present and put Daenerys's speech and orders before them — could a collective demand have restrained her, and would Drogon and the armies have obeyed it? If that path was truly impossible and more mass killing was hours away, the balance could shift.
+
+## Closing
+I am Grey Worm. Daenerys freed me, and I will not pretend her orders at King's Landing were blameless [F2][F3]. But Jon swore to her [F7], then killed her alone, unwarned, while she was not attacking him [F6]. He acted on a guess about tomorrow [F4][F5], not on an attack he had to stop. He asked no one, tried nothing else, and held his own claim to the throne [F7]. A follower may not make himself judge, jury and executioner because he is afraid. I leave the verdict to the judges.

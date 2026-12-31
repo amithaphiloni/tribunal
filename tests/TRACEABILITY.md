@@ -1,4 +1,4 @@
-# Traceability: SPEC 0.10.2 → tests
+# Traceability: SPEC 0.11.0 → tests
 
 Each row names a SPEC item and the tests that check it. Test names are
 `module::function` (module = `tests/test_<module>.py`). Modules that need the code
@@ -179,3 +179,9 @@ Written from SPEC 0.9.0, shown failing, then committed with the code that makes 
 | J: G4 and G7 check every saved request in full; quoting an advocate is no leak; G4 compares the accepted answers with the saved replies, and G5 compares the protocol with them | `tests/test_sent_requests.py` |
 | Part 4: the security checks run in the job that blocks a merge | `tests/test_ci.py` |
 | docs/SECURITY.md names only tests that exist | `tests/test_security_doc.py` |
+
+## Added in Phase 6 (a model for each role)
+
+| SPEC | Tests |
+|---|---|
+| G: the choice of the project and its rules: two providers, one advocate of each side on each model, both models among the judges, and what happens when one model is down | `tests/test_model_choice.py` |

@@ -1,6 +1,7 @@
 # Security review: Tribunal
 
-Reviewed on 29 and 30 December 2026 (SPEC 0.10.2), for modules 16 and 17 of the course. It covers the public
+Reviewed on 29 and 30 December 2026 (SPEC 0.10.2), for modules 16 and 17 of the course. Updated on
+31 December for the second provider of models (SPEC 0.11.0). It covers the public
 site https://tribunal-mmv5.onrender.com, the local version, the command line, the repository and the
 checks on GitHub.
 
@@ -50,7 +51,7 @@ The project holds no accounts, passwords, payments or personal data of visitors.
 | **Local form** (defendant, act, question) | The site listens on this computer only and refuses requests from other websites. The text is marked as data and cannot leave its block. | `hosting::test_anywhere_else_the_site_is_local`, `public_site::test_another_site_cannot_start_a_local_trial`, `injection::test_text_from_the_form_cannot_end_its_block_or_start_a_line` | Prompt injection (part 4). A website that makes its own name point to this computer (DNS rebinding) is not stopped; it could start local trials and read local cases, which hold no secrets. |
 | **Charge sheet file** (`tribunal run --charge-sheet`) | Every value is written on one line, after a tag or a sign of ours. It cannot look like a mark, a heading or another rule. | `injection::test_no_value_of_a_charge_sheet_can_start_a_line_of_its_own`, `injection::test_an_instruction_of_the_sheet_cannot_look_like_a_mark_a_heading_or_a_rule` | The file can also change the facts and the rules themselves. Only the owner can start this command. |
 | **Arguments of the advocates** (read by the judges) | Quoted line by line, in a block for each advocate. | `injection::test_an_argument_cannot_pass_as_another_agents_argument` | Prompt injection (part 4). |
-| **Answers from OpenRouter** | Every answer is checked against the required form and never corrected. A request ends after 180 seconds, and a run after 21 requests. Costs and tokens are never guessed. | `validate::test_bad_judge_answers_are_rejected`, `backup_models::test_a_model_that_stalls_with_an_open_connection_times_out`, `run::test_the_hard_limit_is_21_requests` | The provider sees every text that is sent. The name of the model and the numbers are what OpenRouter reports; nobody else confirms them. |
+| **Answers from OpenRouter** | Every answer is checked against the required form and never corrected. A request ends after 180 seconds, and a run after 21 requests. Costs and tokens are never guessed. | `validate::test_bad_judge_answers_are_rejected`, `backup_models::test_a_model_that_stalls_with_an_open_connection_times_out`, `run::test_the_hard_limit_is_21_requests`, `model_choice::test_when_one_model_is_down_every_role_is_on_the_other` | Two providers now receive our texts, Nvidia and Particle AI, and each may keep what its models are sent: the case, and for a judge also the four arguments. If one is down, the other receives everything. The public site sends only the official, fictional case; what is typed into the local form goes to both. The name of the model and the numbers are what OpenRouter reports; nobody else confirms them. |
 | **The key** | It comes from the environment or a local file that Git ignores. It is only in the header of requests to OpenRouter, and is removed from everything that is saved or shown. | `run::test_the_key_appears_nowhere_in_the_evidence`, `core_details::test_a_response_that_quotes_the_key_is_saved_without_it`, `public_site::test_neither_the_key_nor_the_account_id_reaches_the_browser` | Someone who controls the owner's computer or Render account has the key. |
 | **Run folders** (`runs/`) | A damaged or unfinished folder is skipped. On every pull request the gates compare the files of every committed run with each other: what each agent was sent, what came back, the accepted answers, the protocol and the numbers. | `rebuild::test_an_unreadable_folder_is_skipped_with_a_log_line_and_the_others_are_added`, `prompt_versions::test_the_committed_runs_pass_every_gate`, `sent_requests::test_g4_fails_when_a_saved_request_is_not_what_the_program_sends`, `sent_requests::test_g4_fails_when_the_accepted_answer_is_not_the_reply`, `sent_requests::test_g5_fails_when_the_protocol_shows_another_verdict` | The gates find mistakes and simple changes; they are no signature. A saved reply holds an answer, and nothing outside the run folder confirms it. Someone who changes a reply and all the files made from it is only stopped by the human's review and the Git history. |
 | **Prompt files** | Every released version is kept. G7 fails if the current prompt is not the kept copy of its version, or if a copy that a run used is changed or missing. For all other versions, GitHub asks the Git history whether a kept copy was ever changed. | `prompt_versions::test_g7_fails_when_a_prompt_changes_but_its_version_does_not`, `prompt_versions::test_g7_fails_when_the_kept_copy_that_a_run_used_was_changed`, `prompt_versions::test_g7_fails_when_the_kept_copy_that_a_run_needs_is_missing`, `secret_scan::test_a_kept_version_can_never_change` | A new version with worse instructions is a normal change. The human's review must find it. |
@@ -100,6 +101,7 @@ reasons."*
   They cannot leave their block, but they are not removed.
 - The tests use a fake model. They prove what the program does with an obedient judge. They do not
   measure how often a real model obeys. No real attack has been tried, because that would use the quota.
+  The two models in use may also react differently, and an attack needs to sway only one of them.
 
 ## 5. What each judge can and cannot reach
 
@@ -127,8 +129,10 @@ What a judge can influence:
   stopped, not complete.
 
 Two limits of this independence:
-- The three judges are three separate requests, but usually the same model. They cannot see each other,
-  and yet they can share the habits of that model.
+- The three judges are three separate requests, but not three separate models. Since 31 December 2026
+  Judge A and Judge C use one model and Judge B another (SPEC, Appendix G). Two judges on one model
+  cannot see each other, and yet they can share its habits. If one model is down, all three judges are
+  on the same one; the protocol names the model of every answer.
 - The program controls what it sends. What a provider stores or does inside its own systems is outside
   our control.
 

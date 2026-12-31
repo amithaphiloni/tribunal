@@ -4,18 +4,37 @@
 schema_version: 1
 cost_cap_usd: 0.00   # 0 = free models only
 
-defaults:            # used by every role unless overridden below
-  model: "nvidia/nemotron-3.5-super-vl:free"      # REQUIRED: a free OpenRouter model ID
+defaults:            # every role below names its own two models, so these are only a fallback
+  model: "nvidia/nemotron-3.5-super-vl:free"     # REQUIRED: a free OpenRouter model ID
   backup_model: "particle-ai/particle-1:free"    # asked when the first model fails (Appendix E)
   hidden_reasoning: false   # it would use up max_tokens before the answer (pitfall 21)
   temperature: 0.7
   max_tokens: 1500
 
-roles:               # per-role overrides, such as  judge_a: {model: ...}
-  jon: {}
-  tyrion: {}
-  daenerys: {}
-  grey_worm: {}
-  judge_a: {}
-  judge_b: {}
-  judge_c: {}
+# The human's choice of 31 December 2026: two providers, each the backup of the other.
+# Each side has one advocate on each model, and the judges use both.
+roles:
+  # defense
+  jon:
+    model: "nvidia/nemotron-3.5-super-vl:free"
+    backup_model: "particle-ai/particle-1:free"
+  tyrion:
+    model: "particle-ai/particle-1:free"
+    backup_model: "nvidia/nemotron-3.5-super-vl:free"
+  # prosecution
+  daenerys:
+    model: "nvidia/nemotron-3.5-super-vl:free"
+    backup_model: "particle-ai/particle-1:free"
+  grey_worm:
+    model: "particle-ai/particle-1:free"
+    backup_model: "nvidia/nemotron-3.5-super-vl:free"
+  # judges
+  judge_a:
+    model: "nvidia/nemotron-3.5-super-vl:free"
+    backup_model: "particle-ai/particle-1:free"
+  judge_b:
+    model: "particle-ai/particle-1:free"
+    backup_model: "nvidia/nemotron-3.5-super-vl:free"
+  judge_c:
+    model: "nvidia/nemotron-3.5-super-vl:free"
+    backup_model: "particle-ai/particle-1:free"
