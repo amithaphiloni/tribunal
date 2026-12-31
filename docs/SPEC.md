@@ -1,6 +1,6 @@
 # SPEC: Tribunal
 
-Spec version **0.10.2** (Phase 5, eleventh turn of the spiral: the security review). The change log is
+Spec version **0.11.0** (Phase 6, twelfth turn of the spiral: a model for each role). The change log is
 Appendix L; the reasons are in docs/WORKLOG.md.
 
 **How to read this.** Parts 1–5 are the specification, in the five parts course
@@ -636,7 +636,7 @@ defaults:            # used by every role unless overridden
   hidden_reasoning: null  # optional: false sends "reasoning": {"enabled": false} (pitfall 21)
   temperature: 0.7
   max_tokens: 1500
-roles:               # per-role overrides (Phase 5)
+roles:               # per-role overrides
   jon: {}
   tyrion: {}
   daenerys: {}
@@ -647,6 +647,21 @@ roles:               # per-role overrides (Phase 5)
 ```
 Every role may set its own `model`, `backup_model` and `hidden_reasoning`. The human makes sure that a
 backup comes from another provider, since a model ID does not say who runs the model.
+
+**The choice of the project** (the human, 31 December 2026). Every role names its own two models:
+
+| Role | First model | Backup |
+|---|---|---|
+| Jon Snow, Daenerys, Judge A, Judge C | `nvidia/nemotron-3.5-super-vl:free` | `particle-ai/particle-1:free` |
+| Tyrion, Grey Worm, Judge B | `particle-ai/particle-1:free` | `nvidia/nemotron-3.5-super-vl:free` |
+
+- Each side has one advocate on each model, so that neither side has the better one.
+- The judges use both models too, so that the bench does not share the habits of one model.
+- If one model fails, every role is on the other one, and each side is still treated alike.
+- When two judges use different models, a different verdict can come from the model and not only from
+  the principle. The evidence names the model of every role, so that a reader can see this.
+- If the choice changes, these rules stay: two providers, one advocate of each side on each model,
+  both models among the judges, and a backup from the other provider.
 Model IDs live only here, and a test checks that none appears in the code. The resolved
 model and parameters are recorded per role in `run.json`, `budget.json` and the protocol.
 
@@ -898,6 +913,8 @@ Lesson 6: keep the questions alongside the answers.
 | May all public trials be listed? | Yes, because visitors cannot enter text | 2026-12-28 |
 | Older runs would fail G7 after a prompt change. What then? | Keep every released prompt version in the repository and check each run against the version it used. Do not weaken G7 | 2026-12-29 |
 | Three existing tests have "1.0.0" typed into them and fail after the change to 1.1.0. May they change? | Yes: they read the version from the prompt file. New tests must show that G7 fails when a prompt changes without a new version, and when the kept copy that a run needs is changed or missing, or differs from the current file | 2026-12-29 |
+| Which model for each role? | The table in Appendix G: Nemotron 3.5 Super VL for Jon, Daenerys, Judge A and Judge C, Particle-1 for Tyrion, Grey Worm and Judge B, each the backup of the other. Accepted as the agent suggested it | 2026-12-31 |
+| Should the prompts ask more strictly for `Guess:`? | Not in this step. Version 1.2.0 is a separate step, so that one change is seen at a time | 2026-12-31 |
 
 ## L. Change log
 
@@ -958,6 +975,7 @@ Lesson 6: keep the questions alongside the answers.
 | 0.10.2 | G4 compares message 2, the repairs and the accepted answers exactly; G5 compares the protocol with the accepted answers (J) | In the second round the reviewer flipped a verdict in one file and added an order to a repair, and every gate passed. G4 also failed an honest run in which an advocate had quoted somebody |
 | 0.10.2 | Only citation tags do not count as words, not everything in brackets (B.5) | An honest reason with a remark in brackets was rejected |
 | 0.10.1 | The question in `protocol.md` is written on one line (C.1); names are searched too (Part 4) | A question with line breaks could draw a false Bench. A key could stand in the name of a file or a branch |
+| 0.11.0 | A first model and a backup for each role, from two providers, and the rules for this choice (G, K) | Until now one model played all seven roles. In the trial of 30 December 43 % of Judge B's words stood in passages shared with an advocate's argument, and both came from the same model. Whether two models change this is not known |
 
 ## M. Prompt file format
 

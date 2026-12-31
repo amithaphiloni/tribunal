@@ -981,3 +981,22 @@ None.
 1. Accept or change the table of models. Only then the config changes.
 2. Should the prompts ask more strictly for `Guess:`? That would be version 1.2.0.
 3. `docs/FRAMING.md`, assumption A6, still counts 14 valid answers in two trials. It is now 21 in three.
+
+## 2026-12-31: Phase 6, second step: a model for each role
+
+### Intent
+Let two models from two providers play the seven roles, and see whether the Tribunal still works.
+
+### Spec
+**0.11.0 before the config:** Appendix G holds the table and the rules behind it, Appendix K the
+human's two answers. FRAMING assumption A6 now counts 21 valid answers in three trials.
+
+### Context
+The human accepted the table suggested on 30 December, unchanged. The reasons:
+- each side gets one advocate on each model, so neither side has the better one;
+- Judge B gets the other model, because on 30 December it repeated the advocates the most;
+- if Particle-1 fails, every role is back on the model that answered 21 times out of 21.
+
+**Known before the trial:** Particle-1 has never answered a real request here, and it is described as a
+model for programming. Prompts stay at 1.1.0: a stricter rule for `Guess:` would be a second change at
+the same time.
