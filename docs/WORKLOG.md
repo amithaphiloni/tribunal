@@ -1000,3 +1000,81 @@ The human accepted the table suggested on 30 December, unchanged. The reasons:
 **Known before the trial:** Particle-1 has never answered a real request here, and it is described as a
 model for programming. Prompts stay at 1.1.0: a stricter rule for `Guess:` would be a second change at
 the same time.
+
+### Plan
+Decision first, then tests that fail on the old config, then the config, then one trial, once only.
+
+### Execution
+| Commit | What |
+|---|---|
+| `bf85cc5` | the decision: SPEC 0.11.0, FRAMING A6 |
+| `7ee48ed` | the table in `config/tribunal.yaml`, with 10 new tests |
+| `fcdc1b3` | the trial `runs/2026-12-31T10-31-14Z` |
+| `6519617` | SECURITY.md: two providers receive our texts; the judges no longer share one model |
+
+`uv run tribunal run`, started once, at 10:31 UTC → complete in 49 seconds. 7 requests, 7 valid answers.
+
+**Which model really answered** (`run.json`, as named in each reply). No backup was needed.
+
+| Role | Model that answered | Tokens answered | Seconds |
+|---|---|---|---|
+| Jon Snow | Nemotron 3.5 Super VL | 412 | 5 |
+| Tyrion | **Particle-1** | 907 | 24 |
+| Daenerys | Nemotron 3.5 Super VL | 463 | 5 |
+| Grey Worm | **Particle-1** | 840 | 22 |
+| Judge A | Nemotron 3.5 Super VL | 354 | 3 |
+| Judge B | **Particle-1** | 690 | 24 |
+| Judge C | Nemotron 3.5 Super VL | 420 | 5 |
+
+### Verification (commands and results)
+- **The tests failed first:** 9 of the 10 new tests failed on the old config, and all 10 pass now. The
+  tenth describes the case that the old config already handled. No existing test was changed.
+- `uv run tribunal check runs/2026-12-31T10-31-14Z --db data/tribunal.db` → **G1 to G9 pass**.
+- No key, token or account ID in its 25 files, searched as on 30 December.
+- `uv run pytest -q` → **855 passed**; ruff and mypy pass.
+
+**The four complete trials**
+
+| | 28 December | 29 December | 30 December | 31 December |
+|---|---|---|---|---|
+| Prompts | 1.0.0 | 1.0.0 | 1.1.0 | 1.1.0 |
+| Models | Nemotron | Nemotron | Nemotron | **Nemotron and Particle-1** |
+| Judge A | NOT JUSTIFIED | NOT JUSTIFIED | NOT JUSTIFIED | NOT JUSTIFIED |
+| Judge B | JUSTIFIED | JUSTIFIED | JUSTIFIED | **NOT JUSTIFIED** (Particle-1) |
+| Judge C | JUSTIFIED | JUSTIFIED | NOT JUSTIFIED | JUSTIFIED |
+| Repairs needed | 0 | 0 | 0 | 0 |
+| Tokens sent | 25,549 | 25,333 | 27,430 | 30,078 |
+| Tokens answered | 3,400 | 3,227 | 3,056 | 4,086 |
+| Tokens in total | 28,949 | 28,560 | 30,486 | 34,164 |
+| Cost (USD) | 0 | 0 | 0 | 0 |
+| Seconds | 22 | 26 | 20 | 49 |
+| Points and reasons | 21 | 22 | 22 | 18 |
+| of these, with `Guess:` | 4 | 4 | 0 | **7** |
+| of these, maybe a prediction without it (note of G8) | 7 | 6 | 7 | 4 |
+| Words of Judge A / B / C that also stand in an argument, in runs of 8 or more | 10 / 13 / 4 % | 23 / 19 / 22 % | 17 / 43 / 19 % | 12 / 10 / 22 % |
+
+What can be seen in this trial, without saying why:
+- **Judge B ruled NOT JUSTIFIED for the first time,** and it is the judge whose model changed. It says
+  that a likely danger is not yet a present one. Its principle and its prompt are the same as before.
+- **Judge C is back at JUSTIFIED,** with the same model, prompt and case file as on 30 December. So a
+  verdict can change although nothing in the settings of that judge changed.
+- **All 7 marked points stand in the 3 answers of Particle-1,** which hold 8 points in all. None of
+  the 10 points of Nemotron is marked. By reading, one of these holds a clear prediction without the
+  mark: Judge C's first reason, "more mass killing was close and likely".
+- **Particle-1 wrote more and was slower:** 690 to 907 tokens in 22 to 24 seconds, against 354 to 463
+  tokens in 3 to 5 seconds. Its longest answer is still well below the limit of 1,500.
+
+**One trial proves no cause.** The arguments are new in every trial, two advocates changed their model
+too, and answers differ by chance. Judge C shows how large that chance is. So this trial does not show
+that Particle-1 made Judge B change its verdict, that it marks predictions better, or that it repeats
+the advocates less.
+
+**Not yet verified:** the backups. In four complete trials no backup was ever needed, so a switch to a
+backup has only been seen with the fake model.
+
+### Audit trail: spec changes and why
+SPEC Appendix L, 0.11.0; two answers in Appendix K.
+
+### Open for the human
+1. Read and merge the pull request. The website then uses both models, and a trial takes longer.
+2. Prompts 1.2.0 with a stricter rule for `Guess:`, as a separate step.
